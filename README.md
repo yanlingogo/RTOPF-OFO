@@ -25,9 +25,9 @@ Cells are counted from 0.
 
 ## Documentation
 
-**<https://yanlingogo.github.io/RTOPF-OFO/>** explains the
-[algorithm](https://yanlingogo.github.io/RTOPF-OFO/algorithm.html) and the
-[results of the demo](https://yanlingogo.github.io/RTOPF-OFO/demo.html). Its source is in `docs/`; preview (Ruby 3 and Bundler):
+**<https://yanlin-kit-iaioc.github.io/RTOPF-OFO/>** explains the
+[algorithm](https://yanlin-kit-iaioc.github.io/RTOPF-OFO/algorithm.html) and the
+[results of the demo](https://yanlin-kit-iaioc.github.io/RTOPF-OFO/demo.html). Its source is in `docs/`; preview (Ruby 3 and Bundler):
 
     cd docs
     bundle install
@@ -53,7 +53,8 @@ After a new run of the notebook, update its figures with `python docs/extract_fi
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The data in `case/` keep their own terms, see above.
+MIT, see [LICENSE](LICENSE). The data in `case/` keep their own terms, see above. The KIT logo
+(`docs/assets/img/kit_logo_en.svg`) is a protected mark and is not covered by the MIT License.
 
 ## Limits
 

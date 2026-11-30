@@ -1,3 +1,27 @@
+// KIT corporate design: logo at least 33 mm x 15 mm, half its height free above and below
+.site-header {
+  height: auto;
+  max-height: none;
+  border-bottom: 0;
+}
+
+.site-title {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 31px;
+  padding-top: 31px;
+  padding-bottom: 0.5rem;
+}
+
+.site-title:hover {
+  background-image: none;
+}
+
+.kit-logo {
+  width: 136px;
+  height: auto;
+}
+
 .main-content figure {
   margin: 1.5rem 0;
 

@@ -19,9 +19,9 @@ dependencies = [
 ]
 
 [project.urls]
-Documentation = "https://yanlingogo.github.io/RTOPF-OFO/"
-Source = "https://github.com/Yanlingogo/RTOPF-OFO"
-Issues = "https://github.com/Yanlingogo/RTOPF-OFO/issues"
+Documentation = "https://yanlin-kit-iaioc.github.io/RTOPF-OFO/"
+Source = "https://github.com/yanlin-kit-iaioc/RTOPF-OFO"
+Issues = "https://github.com/yanlin-kit-iaioc/RTOPF-OFO/issues"
 
 [build-system]
 requires = ["hatchling"]

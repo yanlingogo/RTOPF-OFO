@@ -8,7 +8,7 @@ nav_order: 3
 {: .no_toc }
 
 One day on the PEGASE grid with 1354 buses, as computed by
-[`notebook/demo_case1354.ipynb`](https://github.com/Yanlingogo/RTOPF-OFO/blob/main/notebook/demo_case1354.ipynb).
+[`notebook/demo_case1354.ipynb`](https://github.com/yanlin-kit-iaioc/RTOPF-OFO/blob/main/notebook/demo_case1354.ipynb).
 The figures and step times are those of the notebook. Numbers that it does not print come from the results `r` of a second run,
 which reproduced the mean cost and the worst violations.
 {: .fs-5 .fw-300 }
