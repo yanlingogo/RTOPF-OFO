@@ -54,8 +54,9 @@ Two load jumps are added: at 03:05 all loads drop to 90 %, and at 05:21 they ret
 about 5000 MW within one step.
 
 <figure>
-<img src="{{ '/assets/img/load_events.png' | relative_url }}" alt="Load multipliers of 30 loads over the day with the two jumps; vertical lines mark the outages of the generator, the line and the transformer">
-<figcaption>Multipliers of 30 of the 673 loads with the jumps, and the times of the outages.</figcaption>
+<img src="{{ '/assets/img/load_events.png' | relative_url }}" alt="Load multipliers of 30 loads over the day with the two jumps; arrows below the time axis mark the load jumps and the outages and returns of the generator, the line and the transformer">
+<figcaption>Multipliers of 30 of the 673 loads with the jumps. The arrows mark the events: dashed for a load drop or an
+outage, solid for a return.</figcaption>
 </figure>
 
 ## Outages
@@ -105,8 +106,7 @@ loads and a correct model, while OFO uses the measurement.
 
 <figure>
 <img src="{{ '/assets/img/power.png' | relative_url }}" alt="Active and reactive power of all generators over the day with the load jumps and outages">
-<figcaption>Outputs of the 260 generators. Dotted: load jumps. Dashed and solid: outage and return of the generator (red),
-the line (blue) and the transformer (green).</figcaption>
+<figcaption>Outputs of the 260 generators. Arrows as above.</figcaption>
 </figure>
 
 **Few units follow the load.** At any time, a median of 72 % of the units are at their minimum and 18 % at their maximum
@@ -125,7 +125,7 @@ outputs. The cost rises from 1.073 to 1.195 million per hour at step 18 and is 1
 
 **Reactive power.** It follows from the voltage set-points, which the controller uses against losses and violations. The
 lower end of the axis belongs to the slack unit: during the recovery at 13:18 it goes down to −1990 MVAr, for about 5
-minutes below −500 MVAr, hidden under the dashed blue line. The case gives this unit practically no reactive power limit
+minutes below −500 MVAr. The case gives this unit practically no reactive power limit
 (±99 999 MVAr), which a real generator would not have.
 
 ## Voltages and branch loadings
@@ -133,16 +133,17 @@ minutes below −500 MVAr, hidden under the dashed blue line. The case gives thi
 <figure>
 <img src="{{ '/assets/img/voltage_loading.png' | relative_url }}" alt="Voltage magnitudes of all buses between 0.9 and 1.1 p.u. and loadings of all branches, with the limits as dashed lines">
 <figcaption>Voltages of the buses with limits 0.9 and 1.1 p.u. (seven buses have 0.7 and 1.3 and are not drawn), and
-branch loadings.</figcaption>
+branch loadings. Arrows as above.</figcaption>
 </figure>
 
 **Operation at the limits.** At any time, a median of 10 branches are loaded to at least 99.5 % and 76 buses are within
 0.0005 p.u. of 1.1 p.u. That is expected, as the optimum of an OPF lies on its limits. The controller holds them while
 every load changes in every step.
 
-**Line outage, 13:18.** Voltages move visibly, because the controller uses them for the recovery. The loadings above 1 are
-**hidden** in the right panel: they last 3 minutes, which is about one pixel under the dashed blue line. The next section
-shows them.
+**Line outage, 13:18.** The loading of line 831 stands out as a spike to 1.51 that lasts 3 minutes; the
+[last section](#recovery-after-the-line-outage) shows it step by step. Voltages dip during the recovery: in the 10 minutes
+after the outage, 375 of these buses drop by more than 0.02 p.u. and one by 0.14 p.u. The lowest voltage reaches its limit of 0.90 p.u. in
+steps 13 to 16 and is held there. The voltages then return slowly; one hour later the largest remaining drop is 0.02 p.u.
 
 **Other events.** The state before the controller reacts and the state after its first step:
 
