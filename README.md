@@ -1,93 +1,62 @@
 # RTOPF-OFO
 
+Real-time optimal power flow (OPF) by online feedback optimization (OFO), demonstrated on the PEGASE 1354-bus grid in a
+24-hour simulation with changing loads, two load jumps and outages of a generator, a line and a transformer.
 
+## Requirements
 
-## Getting started
+- [uv](https://docs.astral.sh/uv/), which installs Python (3.11 to 3.14) and all packages
+- a Gurobi 13 license that is valid for your use. The size-limited license that comes with `gurobipy` is **not** enough:
+  cell 4 stops with `Model too large for size-limited license`. The notebook contains the results of a full run, so they
+  can be read without a license.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## Run the demo
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+    uv sync
 
-## Add your files
+Open `notebook/demo_case1354.ipynb` with `.venv` as the kernel (in VS Code: *Select Kernel* > *Python Environments*), and
+run the cells in order. Without VS Code:
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+    uv run --with jupyterlab jupyter lab notebook/demo_case1354.ipynb
 
-```
-cd existing_repo
-git remote add origin https://gitlab.kit.edu/kit/iai/oc/rtopf-ofo.git
-git branch -M main
-git push -uf origin main
-```
+The full day (8640 steps of 10 s) takes about 40 minutes on a laptop. For a quick test of the first 10 minutes, set
+`N_STEPS = 60` in cell 4; cell 8 shows the recovery after the line outage at 13:18 and needs `N_STEPS >= 4820`.
+Cells are counted from 0.
 
-## Integrate with your tools
+## Documentation
 
-* [Set up project integrations](https://gitlab.kit.edu/kit/iai/oc/rtopf-ofo/-/settings/integrations)
+**<https://yanlingogo.github.io/RTOPF-OFO/>** explains the
+[algorithm](https://yanlingogo.github.io/RTOPF-OFO/algorithm.html) and the
+[results of the demo](https://yanlingogo.github.io/RTOPF-OFO/demo.html). Its source is in `docs/`; preview (Ruby 3 and Bundler):
 
-## Collaborate with your team
+    cd docs
+    bundle install
+    bundle exec jekyll serve
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+After a new run of the notebook, update its figures with `python docs/extract_figures.py`.
 
-## Test and Deploy
+## Structure
 
-Use the built-in continuous integration in GitLab.
+- `rtopf_ofo/grid.py`: the simulated grid in pandapower; power flow with distributed slack (`share_imbalance`:
+  measurement at the new loads, `apply`: response to the set-points)
+- `rtopf_ofo/controller.py`: the controller; sensitivities at the measured state and the quadratic program (`ofo_step`).
+  It never runs a power flow.
+- `rtopf_ofo/series.py`: the loop of both over a load series
+- `rtopf_ofo/scenario.py`: load profiles; `rtopf_ofo/opf.py`: the AC OPF for the start point at 00:00
+- `case/`: grid and load data
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+## Data
 
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+- `pglib_opf_case1354_pegase.m`: [PGLib-OPF](https://github.com/power-grid-lib/pglib-opf) v23.07, CC BY 4.0; authors and
+  references in the file header. The data are fictitious.
+- `bpa_load_2024-09-06.csv`: total load published by the Bonneville Power Administration; source in the file header
 
 ## License
-For open source projects, say how it is licensed.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+MIT, see [LICENSE](LICENSE). The data in `case/` keep their own terms, see above.
+
+## Limits
+
+- One unit per bus, all units in service at the start, quadratic cost rows; `load_grid` raises an error otherwise.
+- The slack unit cannot be taken out of service.
+- The controller takes line data and limits from the case file; the pandapower net is the simulated grid.

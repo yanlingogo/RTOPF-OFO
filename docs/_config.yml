@@ -1,0 +1,29 @@
+title: RTOPF-OFO
+description: Real-time optimal power flow by online feedback optimization in Python
+url: https://yanlingogo.github.io
+baseurl: ""   # set by the GitHub workflow
+
+theme: just-the-docs
+color_scheme: light
+search:
+  heading_level: 3
+aux_links:
+  Source code: https://github.com/Yanlingogo/RTOPF-OFO
+heading_anchors: true
+
+kramdown:
+  math_engine: mathjax   # emits \(...\) and \[...\], rendered by the bundled KaTeX
+
+sass:
+  quiet_deps: true
+  silence_deprecations: [import]   # from the theme
+
+callouts:
+  note:
+    title: Note
+    color: blue
+  important:
+    title: Important
+    color: yellow
+
+exclude: [Gemfile, Gemfile.lock, vendor, extract_figures.py]

@@ -1,0 +1,26 @@
+<svg viewBox="0 0 760 250" role="img" aria-label="Feedback loop of the grid and the controller" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z"/></marker>
+  </defs>
+  <g fill="none" stroke="currentColor" stroke-width="1.5">
+    <rect x="200" y="20" width="360" height="64" rx="6"/>
+    <rect x="130" y="150" width="200" height="64" rx="6" stroke="#3480b8"/>
+    <rect x="410" y="150" width="240" height="64" rx="6" stroke="#3480b8"/>
+    <path d="M60 52H196" marker-end="url(#arrow)"/>
+    <path d="M560 52H700V182H654" marker-end="url(#arrow)"/>
+    <path d="M410 182H334" marker-end="url(#arrow)"/>
+    <path d="M130 182H60V72H196" marker-end="url(#arrow)"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="380" y="48" font-weight="600">Grid</text>
+    <text x="380" y="68">AC power flow with distributed slack (pandapower)</text>
+    <text x="530" y="178" font-weight="600">Linearization</text>
+    <text x="530" y="198">sensitivities at the measurement</text>
+    <text x="230" y="178" font-weight="600">Quadratic program</text>
+    <text x="230" y="198">cost, limits, ramps</text>
+  </g>
+  <text x="60" y="44">loads</text>
+  <text x="572" y="44">measurement</text>
+  <text x="72" y="138">set-points</text>
+  <text x="380" y="240" text-anchor="middle" fill="#3480b8">controller (every 10 s)</text>
+</svg>
