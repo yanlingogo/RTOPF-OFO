@@ -25,7 +25,7 @@ Cells are counted from 0.
 
 ## Documentation
 
-**<https://yanlin-kit-iaioc.github.io/RTOPF-OFO/>** explains the
+**<https://yanlingogo.github.io/RTOPF-OFO/>** explains the
 [algorithm](https://yanlin-kit-iaioc.github.io/RTOPF-OFO/algorithm.html) and the
 [results of the demo](https://yanlin-kit-iaioc.github.io/RTOPF-OFO/demo.html). Its source is in `docs/`; preview (Ruby 3 and Bundler):
 
