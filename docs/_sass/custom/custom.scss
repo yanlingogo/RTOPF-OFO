@@ -44,3 +44,6 @@
   overflow-y: hidden;
   padding: 0.25rem 0;
 }
+
+// wide tables with many narrow columns
+table.compact th, table.compact td { min-width: 0; padding: 0.4rem; font-size: 0.75rem; text-align: center; white-space: nowrap; }

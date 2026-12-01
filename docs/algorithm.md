@@ -236,7 +236,7 @@ that shifts the outputs does not shift the limits, because the remaining margin 
 
 $$\rho$$ is large, so limits normally outweigh cost; an input with a very small effect on a limit may still not be moved
 for it. If the limits cannot be met in one step, the slack $$s$$ keeps the QP feasible and the step reduces the violation as far as the ramps allow. The next steps continue. Soft
-limits are also traded against each other: after the [line outage of the demo]({% link demo.md %}#recovery-after-the-line-outage),
+limits are also traded against each other: after the [line outage of the demo]({% link demo.md %}#line-outage-1318),
 the QP accepts a small voltage violation to reduce a large overload faster.
 
 A soft limit is needed for the unit outputs as well, because the share $$\alpha_g k$$ adds to the set-point.

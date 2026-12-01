@@ -146,35 +146,94 @@ branch loadings. Arrows as above.</figcaption>
 every load changes in every step.
 
 **Line outage, 13:18.** The loading of branch 831 stands out as a spike to 1.51 that lasts 3 minutes; the
-[last section](#recovery-after-the-line-outage) shows it step by step. Voltages dip during the recovery: in the 10 minutes
+[section on this event](#line-outage-1318) shows it step by step. Voltages dip during the recovery: in the 10 minutes
 after the outage, 375 of these buses drop by more than 0.02 p.u. and one by 0.14 p.u. The lowest voltage reaches its limit of 0.90 p.u. in
 steps 13 to 16 and is held there. The voltages then return slowly; one hour later the largest remaining drop is 0.02 p.u.
 
-**Other events.** The state before the controller reacts and the state after its first step:
+**Other events.** The violations after all eight events are discussed in [the next section](#recovery-after-the-events).
 
-| Event | Branch loading before → after | Voltage violation before → after (p.u.) | Generator violation before → after (MW or MVAr) |
-|:--|--:|--:|--:|
-| load drop 03:05 | 95.6 → 97.3 % | 0.0091 → 0.0001 | 79 → 0.3 |
-| load return 05:21 | 105.3 → 102.1 % | 0 → 0 | 115 → 0.4 |
-| generator outage 07:48 | 102.9 → 100.4 % | 0.0011 → 0.0001 | 57 → 0.7 |
-| generator return 09:49 | 102.7 → 100.0 % | 0.0002 → 0 | 15 → 0.1 |
-| **line outage 13:18** | **154.6 → 151.0 %** | **0.0002 → 0.0034** | **125 → 0.8** |
-| transformer outage 16:27 | 101.5 → 101.3 % | 0.0005 → 0 | 59 → 0.2 |
-| line return 18:34 | 100.4 → 100.1 % | 0.0045 → 0 | 43 → 0 |
-| transformer return 20:07 | 100.4 → 100.0 % | 0.0002 → 0 | 69 → 0 |
+## Recovery after the events
 
-After every event but the line outage, one step leaves at most 2.1 % overload, and two steps less than 1 %.
+One figure per event, in the order of the day. Each panel shows the elements that exceed their tolerance (1 % for branch
+currents, 0.001 p.u. for voltages, 5 MW or MVAr for generator outputs) in the state before the first step or in the 32 steps
+after the event, at most the five with the largest violation; the panel title then gives their total number. Step 0 is the
+grid before any control action. Dashed: tolerance. Dotted: first step from which **all** elements are within it, also those
+not drawn. The axis ends at step 6 if the recovery takes at most four steps. Elements are numbered by their row in the case file.
 
-## Recovery after the line outage
+The table counts these elements, gives the mean and the maximum of their peak violations and the steps until all are within the
+tolerances. No active power limit is violated by more than the tolerance in these windows.
+
+<table class="compact">
+<thead>
+<tr><th rowspan="2">Event</th><th rowspan="2">Time</th><th colspan="3">Voltage (p.u.)</th><th colspan="3">Branch current (%)</th><th colspan="3">Reactive power (MVAr)</th></tr>
+<tr><th>Buses</th><th>Mean (max)</th><th>Steps</th><th>Branches</th><th>Mean (max)</th><th>Steps</th><th>Units</th><th>Mean (max)</th><th>Steps</th></tr>
+</thead>
+<tbody>
+<tr><td>Load drop</td><td>03:05</td><td>87</td><td>0.0043 (0.0091)</td><td>1</td><td>0</td><td>–</td><td>–</td><td>32</td><td>26.4 (79.3)</td><td>1</td></tr>
+<tr><td>Load return</td><td>05:21</td><td>0</td><td>–</td><td>–</td><td>1</td><td>5.25 (5.25)</td><td>2</td><td>26</td><td>25.4 (114.6)</td><td>1</td></tr>
+<tr><td>Generator outage</td><td>07:48</td><td>2</td><td>0.0011 (0.0011)</td><td>1</td><td>2</td><td>2.06 (2.94)</td><td>1</td><td>8</td><td>21.0 (57.4)</td><td>1</td></tr>
+<tr><td>Generator return</td><td>09:49</td><td>0</td><td>–</td><td>–</td><td>1</td><td>2.65 (2.65)</td><td>1</td><td>2</td><td>10.4 (14.7)</td><td>1</td></tr>
+<tr><td>Line outage</td><td>13:18</td><td>2</td><td>0.0041 (0.0048)</td><td>17</td><td>5</td><td>17.75 (54.56)</td><td>18</td><td>5</td><td>34.4 (124.9)</td><td>1</td></tr>
+<tr><td>Transformer outage</td><td>16:27</td><td>0</td><td>–</td><td>–</td><td>1</td><td>1.46 (1.46)</td><td>2</td><td>3</td><td>24.8 (58.6)</td><td>1</td></tr>
+<tr><td>Line return</td><td>18:34</td><td>2</td><td>0.0035 (0.0045)</td><td>1</td><td>0</td><td>–</td><td>–</td><td>2</td><td>25.4 (42.7)</td><td>1</td></tr>
+<tr><td>Transformer return</td><td>20:07</td><td>0</td><td>–</td><td>–</td><td>0</td><td>–</td><td>–</td><td>3</td><td>28.5 (68.7)</td><td>1</td></tr>
+</tbody>
+</table>
+
+In all events but the line outage, every violation is removed within two steps (20 s), the reactive power violations in one step
+in all eight. The reactive power violations appear because the grid model
+[does not enforce these limits]({% link algorithm.md %}#assumptions-and-limits): the voltage set-points stay unchanged until the
+first step, so the units supply or absorb whatever reactive power they require.
+
+### Load drop, 03:05
 
 <figure>
-<img src="{{ '/assets/img/line_outage.png' | relative_url }}" alt="Violations of five branches, two buses and five generators after each control step. Branches are within the tolerance after 18 steps, voltages after 17, generators after 1">
-<figcaption>All elements above the tolerance after the outage. Step 0 is the grid before any control action. Dashed:
-tolerance (1 %, 0.001 p.u., 5 MW or MVAr). Dotted: first step from which all elements are within it.</figcaption>
+<img src="{{ '/assets/img/violations_load_drop.png' | relative_url }}" alt="No branch, 87 buses and 32 generators above the tolerance before control, none after one step">
+<figcaption>All loads drop to 90 %.</figcaption>
 </figure>
 
-The figure shows every element that exceeds its tolerance at least once in the state before control or in the 32 steps after
-the outage, one curve per element. Elements are numbered by their row in the case file.
+All 87 buses are above their upper limit and all 32 units below their lower reactive power limit: with less load, the voltages
+rise, and the units absorb reactive power to hold their set-points. This event has the largest voltage violation (0.0091 p.u. at
+bus 581, which was at its limit of 1.1 p.u. before) and the largest number of violated elements. One step lowers most of the
+voltage set-points (209 of 260) and brings all of them back.
+
+### Load return, 05:21
+
+<figure>
+<img src="{{ '/assets/img/violations_load_return.png' | relative_url }}" alt="Branch 299 and 26 generators above the tolerance before control, none after two steps">
+<figcaption>All loads return to 100 %.</figcaption>
+</figure>
+
+The reverse of the load drop: all 26 units exceed their upper reactive power limit, no voltage exceeds the tolerance. Branch
+299, which was loaded to 100 % before, is overloaded by 5.3 %. The first step reduces this to 2.1 %, the second to 0.02 %.
+
+### Generator outage, 07:48
+
+<figure>
+<img src="{{ '/assets/img/violations_generator_outage.png' | relative_url }}" alt="Branches 299 and 227, buses 878 and 582 and 8 generators above the tolerance before control, none after one step">
+<figcaption>Unit 159 (2000 MW) is lost.</figcaption>
+</figure>
+
+The other units take over the 2000 MW, which overloads branches 299 and 227. Both were loaded to 100 % before. Two voltages exceed
+the tolerance only just. Of the eight reactive power violations, four are at the upper and four at the lower limit. One step
+removes all of them; branch 299 stays at most 0.3 % above its rating for three more steps.
+
+### Generator return, 09:49
+
+<figure>
+<img src="{{ '/assets/img/violations_generator_return.png' | relative_url }}" alt="Branch 1202 and generators 213 and 210 above the tolerance before control, none after one step">
+<figcaption>Unit 159 returns at its minimum of 667 MW.</figcaption>
+</figure>
+
+Unit 159 feeds in 667 MW at once, which overloads branch 1202 by 2.6 %, and units 213 and 210 fall below their lower reactive
+power limits. One step removes all three violations.
+
+### Line outage, 13:18
+
+<figure>
+<img src="{{ '/assets/img/violations_line_outage.png' | relative_url }}" alt="Violations of five branches, two buses and five generators after each control step. Branches are within the tolerance after 18 steps, voltages after 17, generators after 1">
+<figcaption>Line 830 is lost: the longest recovery of the day.</figcaption>
+</figure>
 
 | Limit | Element | Largest violation | In step | Above tolerance in steps |
 |:--|:--|--:|--:|:--|
@@ -214,9 +273,41 @@ allows a larger reduction of the overload. Once this is no longer needed, the vo
 0.0008 p.u. at bus 944 in step 18 is below the tolerance.
 
 **Generators (right).** Right after the outage, five units exceed their reactive power limits, unit 157 at bus 793 by 125 MVAr,
-because the grid model [does not enforce these limits]({% link algorithm.md %}#assumptions-and-limits). One step of the
+four at the upper and one at the lower limit. One step of the
 set-points removes all five violations; the excess that remains in the following steps is below 1 MVAr. No active power limit is
 violated by more than the tolerance.
+
+### Transformer outage, 16:27
+
+<figure>
+<img src="{{ '/assets/img/violations_transformer_outage.png' | relative_url }}" alt="Branch 1814 and three generators above the tolerance before control, none after two steps">
+<figcaption>Transformer 1815 is lost while line 830 is still out.</figcaption>
+</figure>
+
+Branch 1814 connects the same buses (740 and 1159) as the lost transformer. Its loading jumps from 73.8 % to 101.5 % and falls
+to 101.3 % and 100.98 % in the first two steps, so it is just within the tolerance after step 2 and at its rating after step 5.
+Three units exceed their upper reactive power limit, unit 138 by 59 MVAr.
+
+### Line return, 18:34
+
+<figure>
+<img src="{{ '/assets/img/violations_line_return.png' | relative_url }}" alt="Buses 868 and 273 and generators 157 and 50 above the tolerance before control, none after one step">
+<figcaption>Line 830 returns.</figcaption>
+</figure>
+
+The return is much milder than the outage: no branch is overloaded by more than 0.4 %. Bus 868, already at its limit, rises to
+1.1045 p.u. and bus 273 to 1.1024 p.u. Unit 157, which the outage had driven above its upper reactive power limit, is now
+below the lower one, by 43 MVAr. One step removes all four violations.
+
+### Transformer return, 20:07
+
+<figure>
+<img src="{{ '/assets/img/violations_transformer_return.png' | relative_url }}" alt="Three generators above the tolerance before control, none after one step">
+<figcaption>Transformer 1815 returns.</figcaption>
+</figure>
+
+No branch and no voltage exceeds its tolerance. Unit 138, above its upper reactive power limit after the outage, is now 69 MVAr
+below the lower one; units 162 and 50 violate theirs by 9 and 7 MVAr. One step removes all three.
 
 ## What the demo does not show
 
@@ -230,5 +321,5 @@ violated by more than the tolerance.
 
 ## Run it yourself
 
-See [Home]({% link index.md %}#run-the-demo-notebook). Set `N_STEPS = 60` for a quick test; the section on the line
-outage needs `N_STEPS >= 4820`. Step times depend on the machine.
+See [Home]({% link index.md %}#run-the-demo-notebook). Set `N_STEPS = 60` for a quick test. An event is plotted only if
+the run covers the 32 steps after it. Step times depend on the machine.
