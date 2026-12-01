@@ -8,8 +8,8 @@ nav_order: 2
 {: .no_toc }
 
 What the controller computes in every step, and why. The equations follow the code in
-[`controller.py`](https://github.com/yanlin-kit-iaioc/RTOPF-OFO/blob/main/rtopf_ofo/controller.py) and
-[`grid.py`](https://github.com/yanlin-kit-iaioc/RTOPF-OFO/blob/main/rtopf_ofo/grid.py).
+[`controller.py`](https://github.com/yanlingogo/RTOPF-OFO/blob/main/rtopf_ofo/controller.py) and
+[`grid.py`](https://github.com/yanlingogo/RTOPF-OFO/blob/main/rtopf_ofo/grid.py).
 {: .fs-5 .fw-300 }
 
 1. TOC

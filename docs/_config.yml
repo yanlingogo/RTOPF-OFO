@@ -1,6 +1,6 @@
 title: RTOPF-OFO
 description: Real-time optimal power flow by online feedback optimization in Python
-url: https://yanlin-kit-iaioc.github.io
+url: https://yanlingogo.github.io
 baseurl: ""   # set by the GitHub workflow
 
 theme: just-the-docs
@@ -8,7 +8,7 @@ color_scheme: light
 search:
   heading_level: 3
 aux_links:
-  Source code: https://github.com/yanlin-kit-iaioc/RTOPF-OFO
+  Source code: https://github.com/yanlingogo/RTOPF-OFO
 heading_anchors: true
 
 kramdown:

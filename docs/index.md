@@ -11,7 +11,7 @@ Real-time optimal power flow (OPF) by online feedback optimization (OFO), in Pyt
 
 [Algorithm]({% link algorithm.md %}){: .btn .btn-primary .mr-2 }
 [Demo results]({% link demo.md %}){: .btn .mr-2 }
-[Source code](https://github.com/yanlin-kit-iaioc/RTOPF-OFO){: .btn }
+[Source code](https://github.com/yanlingogo/RTOPF-OFO){: .btn }
 
 ---
 
@@ -25,8 +25,9 @@ The demo runs the controller for one day on the PEGASE grid (1354 buses, 260 gen
 loads, two load jumps and outages of a generator, a line and a transformer:
 
 - 8640 control steps, no failed QP and no failed power flow
-- 0.23 s per step (median), at most 0.73 s, for a control interval of 10 s
-- the largest branch overload, 54 % after the line outage, is down to less than 1 % within 18 steps (3 minutes)
+- 0.17 s per step (median), at most 0.49 s (1.09 s in the first step), for a control interval of 10 s
+- the largest branch overload, 55 % after the line outage, is down to less than 1 % after 17 steps, and all branches are
+  below 1 % overload after 18 steps (3 minutes)
 
 ## Installation
 
@@ -36,7 +37,7 @@ You need
 - a **Gurobi 13 license** that is valid for your use
 
 ```sh
-git clone https://github.com/yanlin-kit-iaioc/RTOPF-OFO.git
+git clone https://github.com/yanlingogo/RTOPF-OFO.git
 cd RTOPF-OFO
 uv sync
 ```
@@ -134,11 +135,11 @@ of `grid.net.load`) and one column per instant.
 
 ## License
 
-The code is released under the [MIT License](https://github.com/yanlin-kit-iaioc/RTOPF-OFO/blob/main/LICENSE). The data in
+The code is released under the [MIT License](https://github.com/yanlingogo/RTOPF-OFO/blob/main/LICENSE). The data in
 `case/` keep their own terms, see above. The KIT logo is a protected mark of the Karlsruhe
 Institute of Technology and is not covered by the MIT License. Gurobi is commercial software with its own license.
 
 ## Questions and contributions
 
-Report bugs and ask questions in the [issue tracker](https://github.com/yanlin-kit-iaioc/RTOPF-OFO/issues). For a bug,
+Report bugs and ask questions in the [issue tracker](https://github.com/yanlingogo/RTOPF-OFO/issues). For a bug,
 include the script or notebook cell, the full error message and the output of `uv pip list`.

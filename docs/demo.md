@@ -8,7 +8,7 @@ nav_order: 3
 {: .no_toc }
 
 One day on the PEGASE grid with 1354 buses, as computed by
-[`notebook/demo_case1354.ipynb`](https://github.com/yanlin-kit-iaioc/RTOPF-OFO/blob/main/notebook/demo_case1354.ipynb).
+[`notebook/demo_case1354.ipynb`](https://github.com/yanlingogo/RTOPF-OFO/blob/main/notebook/demo_case1354.ipynb).
 The figures and step times are those of the notebook. Numbers that it does not print come from the results `r` of a second run,
 which reproduced the mean cost and the worst violations.
 {: .fs-5 .fw-300 }
@@ -19,11 +19,11 @@ which reproduced the mean cost and the worst violations.
 ## Summary
 
 - **Reliability:** 8640 steps of 10 s, no failed QP and no failed power flow.
-- **Speed:** 0.23 s per step (median), at most 0.73 s.
+- **Speed:** 0.17 s per step (median), at most 0.49 s (1.09 s in the first step).
 - **Limits:** outside the three minutes after the line outage, the highest branch loading after a step is 102.1 % (at the
-  load rise) and no voltage violation exceeds 0.001 p.u.
-- **Hardest event:** the line outage at 13:18 overloads a branch by 54 %. All branches are below 101 % from step 18 on,
-  that is after 3 minutes; the ramp limits of the generators set the pace.
+  load return) and no voltage violation exceeds 0.001 p.u.
+- **Hardest event:** the line outage at 13:18 overloads a branch by 55 %. This branch is back below 101 % after 17 steps, all
+  branches after 18 steps, that is after 3 minutes; the ramp limits of the generators set the pace.
 
 ## Grid
 
@@ -73,14 +73,14 @@ same time.
 
 ## Simulation
 
-The set-points start from an AC OPF at 00:00. This takes 1.0 s and is the only OPF of the day. From then on, the
+The set-points start from an AC OPF at 00:00. This takes 1.1 s and is the only OPF of the day. From then on, the
 controller runs in closed loop; `with_outage` gives the grid of each segment between two outages. The parameters are the
 [defaults]({% link algorithm.md %}#parameters).
 
 ```text
-AC OPF at 00:00: cost 823,287, 1.0 s
+AC OPF at 00:00: cost 823,287, 1.1 s
 8640 steps: 0 power flows failed, 0 QPs failed, mean cost 955,372
-worst |V| violation 0.0048 p.u., highest branch loading 151.0 %, median step time 0.23 s
+worst |V| violation 0.0048 p.u., highest branch loading 151.0 %, median step time 0.17 s
 ```
 
 The last line covers the states **after** a step. Before the first step after the line outage, the loading is 154.6 %.
@@ -88,18 +88,23 @@ The last line covers the states **after** a step. Before the first step after th
 ## Time per step
 
 <figure>
-<img src="{{ '/assets/img/runtime.png' | relative_url }}" alt="Time per step on a logarithmic axis: the steps lie between 0.2 and 0.7 s, the AC OPF at 1 s, the control interval at 10 s">
+<img src="{{ '/assets/img/runtime.png' | relative_url }}" alt="Time per step on a logarithmic axis: the steps lie between 0.1 and 0.5 s, except for the first one at 1.1 s, the AC OPF at 1.1 s, the control interval at 10 s">
 <figcaption>Time of every step on a laptop, compared with one AC OPF and the control interval.</figcaption>
 </figure>
 
-Every step is far below the control interval of 10 s. The median of 0.23 s consists of the measurement (0.03 s, the power
-flow of the simulated grid), the sensitivities (0.014 s) and the QP with its adjoint solves (0.188 s).
+Every step is far below the control interval of 10 s. The median of 0.17 s consists of the measurement (0.03 s, the power
+flow of the simulated grid), the sensitivities (0.012 s) and the QP with its adjoint solves (0.137 s).
 
 The QP has a median of 822 rows, of which 518 are unit outputs, instead of the 6694 network limits. 96 % of the steps need
-one solve, because rows found earlier stay in the QP; the other 4 % need two to four, which take longer.
+one solve, because rows found earlier stay in the QP; the other 4 % need two to four, which take longer. Between the line
+outage and the transformer outage the QP is larger (median of 950 rows), and the steps take longer than in the rest of the
+day, as the figure shows.
+
+Step times vary between runs on the same laptop (Apple M3 Pro): the second run had a median of 0.22 s, a maximum of 0.70 s and
+1.47 s in the first step.
 
 {: .note }
-One AC OPF takes 1.0 s here and would also fit into 10 s. The reason to use OFO is not the time alone: the OPF needs all
+One AC OPF takes 1.1 s here and would also fit into 10 s. The reason to use OFO is not the time alone: the OPF needs all
 loads and a correct model, while OFO uses the measurement.
 
 ## Active and reactive power
@@ -136,11 +141,11 @@ minutes below −500 MVAr. The case gives this unit practically no reactive powe
 branch loadings. Arrows as above.</figcaption>
 </figure>
 
-**Operation at the limits.** At any time, a median of 10 branches are loaded to at least 99.5 % and 76 buses are within
+**Operation at the limits.** At any time, a median of 10 branches are loaded to at least 99.5 % and 74 buses are within
 0.0005 p.u. of 1.1 p.u. That is expected, as the optimum of an OPF lies on its limits. The controller holds them while
 every load changes in every step.
 
-**Line outage, 13:18.** The loading of line 831 stands out as a spike to 1.51 that lasts 3 minutes; the
+**Line outage, 13:18.** The loading of branch 831 stands out as a spike to 1.51 that lasts 3 minutes; the
 [last section](#recovery-after-the-line-outage) shows it step by step. Voltages dip during the recovery: in the 10 minutes
 after the outage, 375 of these buses drop by more than 0.02 p.u. and one by 0.14 p.u. The lowest voltage reaches its limit of 0.90 p.u. in
 steps 13 to 16 and is held there. The voltages then return slowly; one hour later the largest remaining drop is 0.02 p.u.
@@ -150,46 +155,68 @@ steps 13 to 16 and is held there. The voltages then return slowly; one hour late
 | Event | Branch loading before → after | Voltage violation before → after (p.u.) | Generator violation before → after (MW or MVAr) |
 |:--|--:|--:|--:|
 | load drop 03:05 | 95.6 → 97.3 % | 0.0091 → 0.0001 | 79 → 0.3 |
-| load rise 05:21 | 105.3 → 102.1 % | 0 → 0 | 115 → 0.4 |
-| generator out 07:48 | 102.9 → 100.4 % | 0.0011 → 0.0001 | 57 → 0.7 |
-| generator back 09:49 | 102.7 → 100.0 % | 0.0002 → 0 | 15 → 0.1 |
-| **line out 13:18** | **154.6 → 151.0 %** | **0.0002 → 0.0034** | **125 → 0.8** |
-| transformer out 16:27 | 101.5 → 101.3 % | 0.0005 → 0 | 59 → 0.2 |
-| line back 18:34 | 100.4 → 100.1 % | 0.0045 → 0 | 43 → 0 |
-| transformer back 20:07 | 100.4 → 100.0 % | 0.0002 → 0 | 69 → 0 |
+| load return 05:21 | 105.3 → 102.1 % | 0 → 0 | 115 → 0.4 |
+| generator outage 07:48 | 102.9 → 100.4 % | 0.0011 → 0.0001 | 57 → 0.7 |
+| generator return 09:49 | 102.7 → 100.0 % | 0.0002 → 0 | 15 → 0.1 |
+| **line outage 13:18** | **154.6 → 151.0 %** | **0.0002 → 0.0034** | **125 → 0.8** |
+| transformer outage 16:27 | 101.5 → 101.3 % | 0.0005 → 0 | 59 → 0.2 |
+| line return 18:34 | 100.4 → 100.1 % | 0.0045 → 0 | 43 → 0 |
+| transformer return 20:07 | 100.4 → 100.0 % | 0.0002 → 0 | 69 → 0 |
 
 After every event but the line outage, one step leaves at most 2.1 % overload, and two steps less than 1 %.
 
 ## Recovery after the line outage
 
 <figure>
-<img src="{{ '/assets/img/line_outage.png' | relative_url }}" alt="Three columns for branches, buses and generators. Top: largest violation of the whole grid after each step. Bottom: number of elements above the tolerance. Branches recover after 18 steps, voltages after 17, generators after 1">
-<figcaption>The whole grid after the outage. Top: largest violation of all branches, buses and generators. Bottom: how many
-of them are above the tolerance. Step 0 is the grid before any control action. Dashed: tolerance (1 %, 0.001 p.u., 5 MW or
-MVAr). Red: first step from which no element is above it.</figcaption>
+<img src="{{ '/assets/img/line_outage.png' | relative_url }}" alt="Violations of five branches, two buses and five generators after each control step. Branches are within the tolerance after 18 steps, voltages after 17, generators after 1">
+<figcaption>All elements above the tolerance after the outage. Step 0 is the grid before any control action. Dashed:
+tolerance (1 %, 0.001 p.u., 5 MW or MVAr). Dotted: first step from which all elements are within it.</figcaption>
 </figure>
 
-| Limit | Largest violation | Most elements above tolerance | None from step |
-|:--|--:|--:|--:|
-| Branch current | 54.6 % | 4 branches (step 0) | 18 |
-| Voltage | 0.0048 p.u. | 2 buses (step 7) | 17 |
-| Generator output | 125 MVAr | 5 generators (step 0) | 1 |
+The figure shows every element that exceeds its tolerance at least once in the state before control or in the 32 steps after
+the outage, one curve per element. Elements are numbered by their row in the case file.
 
-**Branches (left).** Line 830 was loaded to 100 % before the outage. Its loss overloads mainly line 831 (154.6 %, from bus
-1352 to 1046), line 832 (118 %) and branch 1824 (113 %). The loading of line 831 falls in almost equal steps, because of the
-ramp limits: in the four steps examined (1, 4, 9 and 11), between 154 and 219 of the 259 controllable units move by exactly the
-0.83 % of their maximum output that a step allows. Faster ramps would therefore shorten the recovery more than another
-step weight. Branch 1868 is the last one above 101 %, in step 17.
+| Limit | Element | Largest violation | In step | Above tolerance in steps |
+|:--|:--|--:|--:|:--|
+| Branch current | branch 831 | 54.6 % | 0 | 0 – 16 |
+| | branch 832 | 18.4 % | 0 | 0 – 8 |
+| | branch 1824 | 12.7 % | 0 | 0 – 10 |
+| | branch 1868 | 2.0 % | 17 | 15 – 17 |
+| | branch 297 | 1.004 % | 0 | 0 |
+| Voltage | bus 868 | 0.0048 p.u. | 11 | 7, 9, 11 |
+| | bus 944 | 0.0034 p.u. | 1 | 1 – 8, 14 – 16 |
+| Generator output | unit 157 | 124.9 MVAr | 0 | 0 |
+| | unit 167 | 21.1 MVAr | 0 | 0 |
+| | unit 231 | 9.9 MVAr | 0 | 0 |
+| | unit 176 | 9.2 MVAr | 0 | 0 |
+| | unit 57 | 7.2 MVAr | 0 | 0 |
 
-**Voltages (middle).** The violation is only 0.0002 p.u. at first and then rises to 0.0048 p.u. This is **not** an error of
-the linearization: in the same four steps, the QP predicts the voltages of buses 868 and 944 to about 0.0001 p.u. (bus 944 in
-step 1: 1.1034 p.u. predicted and actual). All limits cannot be met at once, so the
+All voltages are within the tolerance from step 17 on, all branch currents from step 18 on. No other element of the grid exceeds
+its tolerance in this window.
+
+**Branches (left).** Line 830 was loaded to 100 % before the outage. Its loss overloads mainly branch 831 (154.6 %, from bus
+1352 to 1046), branch 832 (118 %) and branch 1824 (113 %); branch 297 exceeds the tolerance only just and only before the first
+step. The overloads fall together: branch 832 is within the tolerance after 9 steps, branch 1824 after 11 and branch 831, which
+starts three times as high, after 17. Branch 831 loses about 3.2 percentage points per step, in almost equal steps, because of
+the ramp limits: in the four steps examined (1, 4, 9 and 11), between 154 and 219 of the 259 controllable units move by exactly
+the 0.83 % of their maximum output that a step allows. Faster ramps would therefore shorten the recovery more than another
+step weight. Branch 1868 is not overloaded by the outage itself but only during the recovery. It exceeds its limit from step 11
+on, reaches 102.0 % in step 17 and is the last branch above 101 %. It sets the recovery time of 18 steps, although branch 831
+is relieved one step earlier.
+
+**Voltages (middle).** Neither bus violates its limit before the first step; the largest voltage violation of the grid is
+then 0.0002 p.u., below the tolerance. The violations appear during the recovery and alternate between the two buses: bus 944
+is 0.0033 to 0.0034 p.u. above 1.1 p.u. in steps 1 to 8 and 14 to 16, bus 868 mainly in steps 9 and 11 (0.0045 and 0.0048 p.u.).
+This is **not** an error of the linearization: in the four steps examined, the QP predicts the voltages of both buses to about
+0.0001 p.u. (bus 944 in step 1: 1.1034 p.u. predicted and actual). All limits cannot be met at once, so the
 [soft limits]({% link algorithm.md %}#hard-and-soft-limits) trade them: a voltage slightly above 1.1 p.u. at these two buses
-allows a larger reduction of the overload. Once this is no longer needed, the voltages return to the limit.
+allows a larger reduction of the overload. Once this is no longer needed, the voltages return to the limit: a last excess of
+0.0008 p.u. at bus 944 in step 18 is below the tolerance.
 
 **Generators (right).** Right after the outage, five units exceed their reactive power limits, unit 157 at bus 793 by 125 MVAr,
 because the grid model [does not enforce these limits]({% link algorithm.md %}#assumptions-and-limits). One step of the
-set-points fixes it. No active power limit is violated by more than the tolerance.
+set-points removes all five violations; the excess that remains in the following steps is below 1 MVAr. No active power limit is
+violated by more than the tolerance.
 
 ## What the demo does not show
 
