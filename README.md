@@ -16,13 +16,9 @@ Open `notebook/demo_case1354.ipynb` with `.venv` as the kernel (in VS Code: *Sel
 The full day (8640 steps of 10 s) takes about 40 minutes on a laptop. For a quick test of the first 10 minutes, set `N_STEPS = 60` in cell 4; cell 8 shows the recovery after the line outage at 13:18 and needs `N_STEPS >= 4820`.
 Cells are counted from 0.
 
-### Jacobians by automatic differentiation (optional)
+### Jacobians by automatic differentiation
 
-By default, the controller computes the power flow Jacobians from hand-written derivatives. As an alternative, [CasADi](https://web.casadi.org/) can derive them by automatic differentiation:
-
-    uv sync --extra casadi
-
-and `OfoParams(..., jacobian="casadi")` in cell 4. Both give the same matrices (to about 1e-12). On case1354, CasADi takes about 4 ms per step for the linearization instead of about 7 ms, plus about 0.5 s once per grid topology to build its expression graph (`rtopf_ofo/jacobian_casadi.py`).
+By default, the controller computes the power flow Jacobians from hand-written derivatives. As an alternative, [CasADi](https://web.casadi.org/) can derive them by automatic differentiation: set `OfoParams(..., jacobian="casadi")` in cell 4. Both give the same matrices (to about 1e-12). On case1354, CasADi takes about 4 ms per step for the linearization instead of about 7 ms, plus about 0.5 s once per grid topology to build its expression graph (`rtopf_ofo/jacobian_casadi.py`).
 
 ## Documentation
 

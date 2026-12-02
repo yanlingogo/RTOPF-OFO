@@ -1,8 +1,7 @@
-"""Optional CasADi backend of ``linearize``: the Jacobians by automatic differentiation.
+"""CasADi backend of ``linearize``: the Jacobians by automatic differentiation.
 
-Selected with ``OfoParams(jacobian="casadi")``; needs the optional dependency
-(``uv sync --extra casadi``). The default backend ("analytic") writes the
-derivatives out by hand and gives the same matrices.
+Selected with ``OfoParams(jacobian="casadi")``. The default backend ("analytic")
+writes the derivatives out by hand and gives the same matrices.
 
 The power balance g(x, w) and the network outputs h(x, w) are written once as
 CasADi SX expressions in the state x and control w of ``linearize``, with the
@@ -19,12 +18,7 @@ import weakref
 import numpy as np
 from scipy.sparse import csc_matrix, csr_matrix
 
-try:
-    import casadi as ca
-except ImportError as exc:  # pragma: no cover
-    raise ImportError(
-        'OfoParams(jacobian="casadi") needs the optional dependency casadi: uv sync --extra casadi'
-    ) from exc
+import casadi as ca
 
 
 _MODELS = weakref.WeakKeyDictionary()   # Grid -> _Model, freed together with the grid

@@ -16,10 +16,8 @@ dependencies = [
     "gurobipy>=13,<14",   # must match the version of the Gurobi license
     "ipykernel",
     "tqdm",
+    "casadi>=3.6",
 ]
-
-[project.optional-dependencies]
-casadi = ["casadi>=3.6"]   # OfoParams(jacobian="casadi"): Jacobians by automatic differentiation
 
 [project.urls]
 Documentation = "https://yanlingogo.github.io/RTOPF-OFO/"

@@ -1,4 +1,4 @@
-"""Controller layer: linearization (analytic, or CasADi as an option) and the OFO quadratic step."""
+"""Controller layer: linearization (analytic or CasADi) and the OFO quadratic step."""
 from __future__ import annotations
 
 import time
@@ -8,6 +8,8 @@ import numpy as np
 import gurobipy as gp
 from scipy.sparse import csr_matrix, diags, vstack
 from scipy.sparse.linalg import splu
+
+from . import jacobian_casadi
 
 JACOBIAN_BACKENDS = ("analytic", "casadi")
 
@@ -20,7 +22,7 @@ class OfoParams:
     dv_max: float = 0.01 # maximum voltage change per step (p.u.)
     penalty: float = 1e6 # penalty weight for the slack constraints
     screen: float = 0.01 # tolerance for the constraints generation scheme
-    jacobian: str = "analytic" # "analytic" (hand-written derivatives) or "casadi" (automatic differentiation, optional dependency)
+    jacobian: str = "analytic" # "analytic" (hand-written derivatives) or "casadi" (automatic differentiation)
 
 
 @dataclass
@@ -260,7 +262,7 @@ def linearize(grid, meas, backend="analytic"):
     """Jacobians and output sensitivities at the measured state.
 
     ``backend``: "analytic" (hand-written derivatives) or "casadi" (automatic
-    differentiation, optional dependency); both give the same matrices.
+    differentiation); both give the same matrices.
     """
     n = grid.n_bus
     ref = grid.ref
@@ -275,7 +277,6 @@ def linearize(grid, meas, backend="analytic"):
     if backend == "analytic":
         Gx, Gw, h_net, Hx, Hw = _jacobians_analytic(grid, meas, maps)
     elif backend == "casadi":
-        from . import jacobian_casadi   # optional dependency, imported on first use
         Gx, Gw, h_net, Hx, Hw = jacobian_casadi.jacobians(grid, meas, maps)
     else:
         raise ValueError(f"unknown Jacobian backend {backend!r}, expected one of {JACOBIAN_BACKENDS}")
