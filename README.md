@@ -36,8 +36,7 @@ Cells are counted from 0.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The data in `case/` keep their own terms, see above. 
-The KIT logo (`docs/assets/img/kit_logo_en.svg`) is a protected mark and is not covered by the MIT License.
+MIT, see [LICENSE](LICENSE). The data in `case/` keep their own terms, see above.
 
 <!-- ## Limits
 

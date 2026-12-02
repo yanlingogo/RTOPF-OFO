@@ -10,8 +10,8 @@ import pandas as pd
 @dataclass
 class LoadProfiles:
     """Per-unit load profiles: multipliers and p.u. active/reactive power per load."""
-    load_ids: np.ndarray
-    mult: np.ndarray
+    load_ids: np.ndarray # index of the loads in the grid (1-based)
+    mult: np.ndarray # scaling multipliers for each load and instant
     pd: np.ndarray
     qd: np.ndarray
 
@@ -22,6 +22,7 @@ def _minutes_from_midnight(hhmm: str) -> int:
 
 
 def _interp(x: np.ndarray, y: np.ndarray, xq: float) -> float:
+    """Interpolate a value at xq from the data points (x, y)."""
     i = int(np.searchsorted(x, xq, side="right") - 1)
     if i < 0:
         return float(y[0])

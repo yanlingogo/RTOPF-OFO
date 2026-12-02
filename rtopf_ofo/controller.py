@@ -13,39 +13,39 @@ from scipy.sparse.linalg import splu
 @dataclass
 class OfoParams:
     """OFO step parameters (p.u., screen is the raw row margin)."""
-    G: float = 8000.0
-    G_v: float = 1e6
-    dv_max: float = 0.01
-    penalty: float = 1e6
-    screen: float = 0.01
+    G: float = 8000.0 # QP step scaling for the active power 
+    G_v: float = 1e6 # QP step scaling for the voltage set-points
+    dv_max: float = 0.01 # maximum voltage change per step (p.u.)
+    penalty: float = 1e6 # penalty weight for the slack constraints
+    screen: float = 0.01 # tolerance for the constraints generation scheme
 
 
 @dataclass
 class Linearization:
     """Analytic power-flow Jacobians and output sensitivities at the measurement."""
-    n_x: int
-    n_w: int
-    Gx: csr_matrix
-    Gw: csr_matrix
-    lu: object
-    h_net: np.ndarray
-    Hx: csr_matrix
-    Hw: csr_matrix
-    lo_net: np.ndarray
-    hi_net: np.ndarray
-    u0: np.ndarray
-    k0: float
-    vgroups: list
-    gd: np.ndarray
-    cp0: float
-    ck: float
+    n_x: int # number of state variables 
+    n_w: int # number of control variables
+    Gx: csr_matrix # Jacobain of the power flow model w.r.t the state variables
+    Gw: csr_matrix # Jacobian of the power flow model w.r.t the control variables
+    lu: object # LU factorization of Gx for fast solves
+    h_net: np.ndarray # outputs at the measurement state
+    Hx: csr_matrix # Jacobian of the outputs w.r.t the state variables
+    Hw: csr_matrix # Jacobian of the outputs w.r.t the control variables
+    lo_net: np.ndarray # lower bounds on the outputs
+    hi_net: np.ndarray # upper bounds on the outputs
+    u0: np.ndarray # initial control variables
+    k0: float # power imbalance before the measurement state
+    vgroups: list # 
+    gd: np.ndarray # gradient of the cost function w.r.t the control variables
+    cp0: float # cost of reference generators
+    ck: float # cost of the other generators
     w_vref: int = 0
     w_pg: np.ndarray = None
     w_vpv: np.ndarray = None
     free_units: np.ndarray = None
-    pv: np.ndarray = None
-    pq: np.ndarray = None
-    ref: int = 0
+    pv: np.ndarray = None # indices of the PV buses
+    pq: np.ndarray = None # indices of the PQ buses
+    ref: int = 0 # index of the reference bus
 
 
 @dataclass
@@ -53,13 +53,13 @@ class Step:
     """One OFO step's set-points and QP diagnostics."""
     vset: np.ndarray
     pg_set: np.ndarray
-    dk: float
-    qp_ok: bool
-    qp_solves: int
-    qp_rows: int
-    qp_slack: float
-    t_sens: float
-    t_qp: float
+    dk: float # estimated change in the power imbalance
+    qp_ok: bool # whether the QP was solved successfully
+    qp_solves: int # number of QP solves performed
+    qp_rows: int # number of rows in the QP
+    qp_slack: float # maximum slack in the QP solution
+    t_sens: float # time spent on building the linear model
+    t_qp: float ## time spent on solving the QP
     qp_added: list = field(default_factory=list)   # rows violated by a first QP solution
 
 
@@ -67,6 +67,7 @@ _GRB_ENV = None
 
 
 def _grb_env():
+    # create a single Gurobi environment for all QPs to avoid repeated initialization overhead
     global _GRB_ENV
     if _GRB_ENV is None:
         _GRB_ENV = gp.Env(params={"OutputFlag": 0})
@@ -101,6 +102,7 @@ def _voltage_groups(grid):
 
 def _pf_jacobians(grid, V, Ibus):
     """dS/dVa and dS/dVm by the MATPOWER dSbus_dV formulas."""
+    # To apply the chain rule later, first calculate the partial Jacobian
     Ybus = grid.Ybus
     dI_dVa = Ybus @ diags(1j * V)
     dI_dVm = Ybus @ diags(V / np.abs(V))
@@ -136,9 +138,49 @@ def _state_input_maps(grid):
     w_vpv[pv_buses] = 1 + n_free + np.arange(n_pv)
     return n_x, n_w, th_col, vm_col, w_pg, w_vpv
 
+# OFO variable and constraint ordering
+#
+# All indices are zero-based. Within each block, keep the order of the
+# corresponding bus, generator, or branch index array.
+#
+# State columns (dx, used by Gx and Hx)
+#   1. Voltage angle changes at non-reference buses (th_col).
+#   2. Voltage magnitude changes at PQ buses (vm_col).
+#   3. Distributed-slack adjustment change dk (last column).
+#
+# Control columns (w, used by Gw and Hw; new set-points are u0 + w)
+#   1. Reference-bus voltage magnitude change (column 0).
+#   2. Active-power set-point changes for non-reference units (w_pg).
+#   3. Voltage magnitude set-point changes at PV buses (w_vpv).
+# The index maps use -1 for devices without a column in that map.
+#
+# Power-balance rows (Gx and Gw)
+#   1. Active-power balance at all buses, including the reference bus.
+#   2. Reactive-power balance at PQ buses.
+# The linearized balance is Gx @ dx + Gw @ w = 0.
+#
+# Network output rows (h_net, Hx, Hw, lo_net, and hi_net)
+#   1. Squared voltage magnitude at the reference bus, then at PQ buses.
+#   2. Net reactive-power injection at PV buses.
+#   3. Squared current at both ends of each rated branch, interleaved
+#      in branch order [from_0, to_0, from_1, to_1, ...].
+#   4. Net active-power injection p0, then net reactive-power injection q0,
+#      at the reference bus. p0 and q0 are the last two rows.
+# The predicted output is h_net + Hx @ dx + Hw @ w.
+#
+# QP row IDs used by the screening and slack arrays
+#   1. Finite network lower bounds in network output order.
+#   2. Finite network upper bounds in network output order.
+#   3. Active-power upper bounds for non-reference units with alpha > 0.
+#   4. Active-power lower bounds for the same units, in the same order.
+# For the network blocks, src maps each QP row ID back to its output row.
+# keep and qp_added use QP row IDs. Reuse them only while the row layout
+# stays fixed, as within a simulation segment.
+
 
 def linearize(grid, meas):
     """Analytic Jacobians and output sensitivities at the measured state."""
+    # input at the measurement
     n = grid.n_bus
     ref = grid.ref
     nonref = grid.nonref

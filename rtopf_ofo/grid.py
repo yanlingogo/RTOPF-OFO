@@ -30,13 +30,13 @@ class Measurement:
     va: np.ndarray
     pg: np.ndarray
     qg: np.ndarray
-    k: float
-    weights: np.ndarray
-    p0_sched: float
+    k: float # acitve power imbalance 
+    weights: np.ndarray # weight in the distributed slack scheme
+    p0_sched: float # active injectin power
     pd: np.ndarray
     qd: np.ndarray
-    vset: np.ndarray
-    loading: np.ndarray
+    vset: np.ndarray # set voltage magnitude of the generators
+    loading: np.ndarray # loading ratio of the branches
     viol_v: float
     viol_i: float
     viol_g: float
@@ -187,7 +187,7 @@ class Grid:
             grid.unit_qmin[gens] = grid.unit_qmax[gens] = 0.0
             grid.unit_in_service[gens] = False
             grid.net.gen.loc[grid.gen_map[gens], "in_service"] = False
-        if len(branches):
+        if len(branches): # in the matpower case file, the branch and transformer are different from terminal voltages
             grid.branch_status[branches] = False
             etype = grid.branch_pp_type[branches]
             for kind in ("line", "trafo", "impedance"):
