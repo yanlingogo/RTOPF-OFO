@@ -7,9 +7,7 @@ nav_order: 2
 # Algorithm
 {: .no_toc }
 
-What the controller computes in every step, and why. The equations follow the code in
-[`controller.py`](https://github.com/yanlingogo/RTOPF-OFO/blob/main/rtopf_ofo/controller.py) and
-[`grid.py`](https://github.com/yanlingogo/RTOPF-OFO/blob/main/rtopf_ofo/grid.py).
+What the controller computes in every step, and why. The equations follow the code in [`controller.py`](https://github.com/yanlingogo/RTOPF-OFO/blob/main/rtopf_ofo/controller.py) and [`grid.py`](https://github.com/yanlingogo/RTOPF-OFO/blob/main/rtopf_ofo/grid.py).
 {: .fs-5 .fw-300 }
 
 1. TOC
@@ -17,52 +15,37 @@ What the controller computes in every step, and why. The equations follow the co
 
 ## The idea
 
-An optimal power flow (OPF) finds the cheapest generator set-points that respect all limits. Solved offline, it needs the
-loads in advance and a model that matches the grid: an error in either goes straight into the set-points.
+An optimal power flow (OPF) finds the cheapest generator setpoints that consider all operating limits. Solved offline, it needs the loads in advance and a model that matches the grid: an error in either goes straight into the setpoints.
 
-Online feedback optimization (OFO) runs an optimization algorithm in closed loop with the grid instead.[^ofo] The
-set-points are the inputs $$u$$, the voltages, currents and generator outputs are the outputs $$y = h(u, d)$$, where $$d$$
-are the loads. Instead of computing $$h(u,d)$$, the controller **measures** $$y$$. The model is only used for the
-**sensitivities** $$\partial h / \partial u$$, which say in which direction the outputs move. Each step improves the
-set-points a little, and the next measurement shows what really happened.
-
-This has three consequences:
-
-- The loads do not have to be known or forecast. Their effect is in the measurement.
-- A step is cheap: one factorization and one QP, no power flow.
-- The set-points are optimal only once the loads have stopped moving. While they move, the controller follows the optimum
-  with a delay.
+Online feedback optimization (OFO) runs an optimization algorithm in closed loop with the measurement updated by power flow calculation instead.[^ofo] The setpoints are the inputs $$u$$, the voltages, currents and generator outputs are the outputs $$y = h(u, d)$$, where $$d$$ are the loads. Instead of computing $$h(u,d)$$, the controller **measures** $$y$$. The solved power flow model is used for the calculation of **sensitivities** $$\partial h / \partial u$$. Each OFO step calculates the setpoints for resolving violations, and the next power flow calculation shows what really happened.
 
 <figure>
 {% include loop.svg %}
 <figcaption>The loop of one step. The loads act on the grid only; the controller sees them through the measurement.</figcaption>
 </figure>
 
-## One step in short
+## Steps in short
 
 | Step | What happens | Code |
 |:--|:--|:--|
 | 1 | The loads change. All units share the imbalance, and the grid settles in a new state, which is measured. | `Grid.share_imbalance` |
-| 2 | The power flow equations are linearized at the measurement and the Jacobian is factorized. | `linearize` |
-| 3 | The cost gradient and the sensitivities of the rows near their limits are computed by adjoint solves. | `_p0_k_sensitivities`, `_row_sensitivities` |
-| 4 | A QP gives the change of the set-points. Rows that its solution violates are added, and it is solved again. | `ofo_step` |
-| 5 | The grid moves to the new set-points. | `Grid.apply` |
+| 2 | The power flow equations are linearized at the measurement and the Jacobian is factorized. | `linearize`, `jacobian_casadi.jacobians` |
+| 3 | The cost gradient and the sensitivities of the outputs rows close their limits are computed. | `_p0_k_sensitivities`, `_row_sensitivities` |
+| 4 | A solved QP gives the change of the setpoints. Rows that its solution violates are added, and it is solved again (constraints generation). | `ofo_step` |
+| 5 | The grid moves to the new setpoints. | `Grid.apply` |
 
-`run_series` repeats these steps. Steps 1 and 5 are the simulated grid; in a real application they would be the
-measurement system and the generators. Steps 2 to 4 are the controller.
+Function `run_series` repeats these steps. Steps 1 and 5 are the simulated grid; in a real application they would be the measurement system and the generators. Steps 2 to 4 are the controller.
 
 ## Notation
 
-The buses are split into the reference bus $$r$$, the **PV** buses, whose unit holds the voltage, and the **PQ** buses. A
-non-reference bus is PV if it has a unit in service with $$q^{\max} > q^{\min}$$. The unit at the reference bus is the
-slack unit; all other units are the *free* units $$\mathcal F$$.
+The buses are split into the reference bus $$r$$, the **PV** buses, whose unit holds the voltage, and the **PQ** buses. The unit at the reference bus is the slack unit; all other units are the *free* units $$\mathcal F$$.
 
 | Symbol | Meaning | Size in the demo |
 |:--|:--|--:|
-| $$w = (\Delta V_r,\ \Delta P_{\mathcal F},\ \Delta V_{PV})$$ | step of the inputs: voltage set-point of the reference bus, active power set-points of the free units, voltage set-points of the PV buses | 1 + 259 + 259 = 519 |
+| $$w = (\Delta V_r,\ \Delta P_{PV},\ \Delta V_{PV})$$ | step of the inputs: voltage set-point of the reference bus, active power setpoints of the free units, voltage setpoints of the PV buses | 1 + 259 + 259 = 519 |
 | $$x = (\theta_{\neq r},\ V_{PQ},\ k)$$ | state: angles, PQ voltage magnitudes, imbalance | 1353 + 1094 + 1 = 2448 |
 | $$y$$ | network outputs, see [below](#outputs-and-limits) | 5338 |
-| $$k$$ | total active power imbalance taken over by the units | |
+| $$k$$ | total active power imbalance taken over by the units | 1 |
 | $$\alpha_g$$ | share of unit $$g$$ in the imbalance, $$\sum_g \alpha_g = 1$$ | 260 |
 | $$P_g$$ | scheduled active power of unit $$g$$ | 260 |
 | $$p_g = P_g + \alpha_g k$$ | actual active power of unit $$g$$ | 260 |
@@ -71,7 +54,7 @@ Values with a hat, such as $$\hat p$$, $$\hat k$$ or $$\hat y$$, are measured.
 
 ## The problem behind the controller
 
-The controller steers the grid toward a solution of the AC OPF
+The controller steers the grid toward a solution of the AC OPF. The traditional AC OPF formulation is given below with:
 
 $$
 \begin{aligned}
@@ -88,8 +71,7 @@ Branch limits are current limits: the rating `rateA` of the case file in p.u. is
 
 ### Sharing the imbalance
 
-When the loads change, generation and consumption no longer match. The grid model shares the mismatch among all units
-(*distributed slack*) instead of giving it to the slack unit. First, every unit keeps its last output as its schedule,
+When the loads change, generation and consumption no longer match. The grid model shares the mismatch among all units (*distributed slack*) instead of giving it to the slack unit. First, every unit keeps its last output as its schedule,
 
 $$
 P_g = \min\!\left( \max( p_g^{\text{last}},\ p_g^{\min} ),\ p_g^{\max} \right),
@@ -102,23 +84,19 @@ $$
 h_g = \begin{cases} p_g^{\max} - P_g & k \ge 0 \quad \text{(generation is missing)} \\ P_g - p_g^{\min} & k < 0 \quad \text{(too much generation)} \end{cases}
 $$
 
-The sign of $$k$$ is only known after a power flow. The code runs it with the upward shares and repeats it with the
-downward shares if $$k < 0$$. If no unit has free capacity, the shares follow $$\max(p_g^{\max}, 0)$$.
+The sign of $$k$$ is only known after a power flow. The code runs it with the upward shares and repeats it with the downward shares if $$k < 0$$. If no unit has free capacity, the shares follow $$\max(p_g^{\max}, 0)$$.
 
-Since the schedule of the next step is the actual output of this one, the shared imbalance becomes part of the schedules,
-and $$k$$ starts at zero again.
+Since the schedule of the next step is the actual output of this one, the shared imbalance becomes part of the schedules, and $$k$$ starts at zero again.
 
 ### What is measured
 
-Voltage magnitudes and angles of all buses, active and reactive power of all units, the imbalance $$\hat k$$, and the
-loads at the generator buses, which shift the limits of $$q$$, $$p_0$$ and $$q_0$$. There is no measurement noise.
+Voltage magnitudes and angles of all buses, active and reactive power of all units, the imbalance $$\hat k$$, and the loads at the generator buses, which shift the limits of the net reactive power injection $$q$$ at the PV buses and of the net active and reactive power injections $$p_0$$ and $$q_0$$ at the reference bus. There is no measurement noise. In the simulation, these values come from an AC power flow of the grid, solved with pandapower's `runpp` (Newton–Raphson, tolerance $$10^{-8}$$ MVA, warm-started from the last state). `runpp` supports a distributed slack (`distributed_slack=True`): the `slack_weight` of every unit is set to its share $$\alpha_g$$, so the power flow itself shares the imbalance as described above.
 
 ## Step 2: linearization
 
 ### Power balance
 
-With $$S_i(\theta, V) = P_i + \mathrm j Q_i$$ the complex power injected at bus $$i$$ by the network equations, $$d^p, d^q$$
-the loads and $$a_i$$ the sum of the $$\alpha_g$$ at bus $$i$$, the grid satisfies
+With $$S_i(\theta, V) = P_i + \mathrm j Q_i$$ the complex power injected at bus $$i$$ by the network equations, $$d^p, d^q$$ the loads and $$a_i$$ the sum of the $$\alpha_g$$ at bus $$i$$, the grid satisfies
 
 $$
 \begin{aligned}
@@ -143,8 +121,7 @@ G_w = \begin{bmatrix}
 \end{bmatrix}.
 $$
 
-$$C$$ maps free units to buses. The loads are constants and drop out, which is why they need not be known here. The
-derivatives are the usual complex ones, with $$\boldsymbol V$$ the complex voltages and $$\boldsymbol I = Y \boldsymbol V$$:
+$$C$$ maps free units to buses. The loads are constants and drop out. The derivatives are the usual complex ones, with $$\boldsymbol V$$ the complex voltages and $$\boldsymbol I = Y \boldsymbol V$$:
 
 $$
 \begin{aligned}
@@ -156,6 +133,8 @@ $$
 $$G_x$$ is sparse and is factorized once per step (`scipy.sparse.linalg.splu`). Eliminating the state gives
 
 $$ \Delta x = -G_x^{-1} G_w\, w . $$
+
+Besides these analytic derivatives, the project can compute the Jacobians by automatic differentiation with [CasADi](https://web.casadi.org/). On a large grid such as case1354 this is even faster per step; only the sparse expression model takes some time to build once per topology. See [below](#hand-written-or-automatic-derivatives).
 
 ### Outputs and limits
 
@@ -172,20 +151,21 @@ They have 6694 finite limits. For output row $$i$$ the sensitivity is
 
 $$ S_i = H_{w,i} - H_{x,i}\, G_x^{-1} G_w . $$
 
+### Hand-written or automatic derivatives
+
+By default, $$G_x, G_w, H_x, H_w$$ are assembled from the formulas above. With `OfoParams(jacobian="casadi")`, [CasADi](https://web.casadi.org/) derives them by automatic differentiation instead: the power balance and the outputs are written once as expressions in $$x$$ and $$w$$, and CasADi evaluates their Jacobians at the measurement in every step. Both give the same matrices (differences smaller than $$10^{-12}$$), so the rest of the step is the same. The expressions depend on the topology, so they are built again after every outage or return (about 0.5 s on case1354); after that, the linearization takes about 4 ms per step instead of about 7 ms.
+
 ### Adjoint solves
 
-The dense matrix of all $$S_i$$ would cost 519 solves with $$G_x$$ and would hold 5338 × 519 numbers, but only a few
-hundred rows matter in a step. For these rows, the code solves the adjoint system
+The dense matrix of all $$S_i$$ would cost 519 solves with $$G_x$$ and would hold 5338 × 519 numbers, but only a few hundred rows matter in a step. For these rows, the code solves the adjoint system
 
 $$ G_x^{\mathsf T} z_i = H_{x,i}^{\mathsf T}, \qquad S_i = H_{w,i} - z_i^{\mathsf T} G_w , $$
 
-one solve per row with the existing factorization. The same is done for $$p_0$$ and for the imbalance, which gives
-$$S_{p_0}$$ and $$S_k = \partial k / \partial w$$.
+one solve per row with the existing factorization. The same is done for $$p_0$$ and for the imbalance, which gives $$S_{p_0}$$ and $$S_k = \partial k / \partial w$$.
 
 ## Step 3: cost gradient
 
-A step changes the output of a free unit directly and through the imbalance, and the output of the slack unit through
-$$p_0$$:
+A step changes the output of a free unit directly and through the imbalance, and the output of the slack unit through $$p_0$$:
 
 $$
 \nabla \Phi^{\mathsf T} w = \sum_{g \in \mathcal F} \Phi_g'\, w_g
@@ -194,8 +174,7 @@ $$
 \qquad \Phi_g' = 2 c_{2,g}\, \hat p_g + c_{1,g} .
 $$
 
-The last two terms carry the effect of the losses: a voltage step has no direct cost, but it changes the losses, hence
-$$k$$ and $$p_0$$, and therefore has a gradient.
+The last two terms carry the effect of the losses: a voltage step has no direct cost, but it changes the losses, hence $$k$$ and $$p_0$$, and therefore has a gradient.
 
 ## Step 4: quadratic program
 
@@ -214,43 +193,34 @@ $$
 \end{aligned}
 $$
 
-$$\sigma = +1$$ for an upper and $$-1$$ for a lower limit; $$c = \max(\lvert y^{\lim} \rvert, 0.01)$$ makes the rows comparable.
-$$B$$ is diagonal, with $$G$$ for active power and $$G_v$$ for voltages. Gurobi solves the problem.
+$$\sigma = +1$$ for an upper and $$-1$$ for a lower limit; $$c = \max(\lvert y^{\lim} \rvert, 0.01)$$ makes the rows comparable. $$B$$ is diagonal, with $$G$$ for active power and $$G_v$$ for voltages. Gurobi solves the problem.
 
 This is the projected gradient step of Häberle et al.[^haeberle]: without constraints, its solution is
 
 $$ w = -B^{-1} \nabla \Phi , $$
 
-a gradient step with step size $$1/G$$ (or $$1/G_v$$). With constraints, it is the point closest to this step, in the metric
-$$B$$, that satisfies the limits linearized at the **measured** outputs $$\hat y$$. Here is the feedback: a model error
-that shifts the outputs does not shift the limits, because the remaining margin $$y^{\lim} - \hat y$$ is measured.
+a gradient step with step size $$1/G$$ (or $$1/G_v$$). With constraints, it is the point closest to this step, in the metric $$B$$, that satisfies the limits linearized at the **measured** outputs $$\hat y$$. Here is the feedback: a model error that shifts the outputs does not shift the limits, because the remaining margin $$y^{\lim} - \hat y$$ is measured.
 
 ### Hard and soft limits
 
 | Limit | Type | Reason |
 |:--|:--|:--|
-| set-points within $$[p^{\min}, p^{\max}]$$ and $$[V^{\min}, V^{\max}]$$ | hard | the controller chooses them |
+| setpoints within $$[p^{\min}, p^{\max}]$$ and $$[V^{\min}, V^{\max}]$$ | hard | the controller chooses them |
 | ramp: $$\lvert w_g \rvert \le r_g\, \Delta t / 60$$, with $$r_g$$ in p.u. per minute | hard | physical |
 | voltage step: $$\lvert w \rvert \le$$ `dv_max` | hard | the linearization is only valid near the measurement |
 | voltages, currents, reactive power, $$p_0$$, $$q_0$$, unit outputs | soft, penalty $$\rho$$ | after an outage they can be impossible to meet within one step |
 
-$$\rho$$ is large, so limits normally outweigh cost; an input with a very small effect on a limit may still not be moved
-for it. If the limits cannot be met in one step, the slack $$s$$ keeps the QP feasible and the step reduces the violation as far as the ramps allow. The next steps continue. Soft
-limits are also traded against each other: after the [line outage of the demo]({% link demo.md %}#line-outage-1318),
-the QP accepts a small voltage violation to reduce a large overload faster.
+$$\rho$$ is large, so limits normally outweigh cost; an input with a very small effect on a limit may still not be moved for it. If the limits cannot be met in one step, the slack $$s$$ keeps the QP feasible and the step reduces the violation as far as the ramps allow. The next steps continue. Soft limits are also traded against each other: after the [line outage of the demo]({% link demo.md %}#line-outage-1318), the QP accepts a small voltage violation to reduce a large overload faster.
 
 A soft limit is needed for the unit outputs as well, because the share $$\alpha_g k$$ adds to the set-point.
 
 ### Coupled voltage controllers
 
-Voltage controllers that are joined by branches with $$\lvert x \rvert < 10^{-3}$$ p.u. hold practically the same node.
-Different steps would drive large reactive currents between them, so they get the same step: the demo has 17 such groups
-of 2 to 4 controllers.
+Voltage controllers that are joined by branches with $$\lvert x \rvert < 10^{-3}$$ p.u. hold practically the same node. Different steps would drive large reactive currents between them, so they get the same step: the demo has 17 such groups of 2 to 4 controllers.
 
 ### Which rows enter the QP
 
-Only few of the 6694 network limits are close to binding, and each row needs an adjoint solve. The code therefore starts
-with
+Only few of the 6694 network limits are close to binding, and each row needs an adjoint solve. The code therefore starts with
 
 - the network rows whose margin $$\sigma (y^{\lim} - \hat y)$$ is below `screen` (violated ones included)
 - rows that had to be added in earlier steps of the same segment (`keep`)
@@ -262,29 +232,24 @@ and then repeats:
 2. Predict **all** outputs for its solution with one forward solve, $$\Delta x = -G_x^{-1} G_w w$$.
 3. Add every missing row that is violated by more than $$10^{-7}$$ (scaled). If there is none, stop.
 
-At the end, the solution satisfies the linearized limits of the rows that were left out, so it also solves the QP with all
-rows. In the first step of the demo, 264 network rows and 518 unit rows grow to 798 rows in 3 solves.
+At the end, the solution satisfies the linearized limits of the rows that were left out, so it also solves the QP with all rows. In the first step of the demo, 264 network rows and 518 unit rows grow to 798 rows in 3 solves.
 
 ## Step 5: response of the grid
 
-The set-points $$P + w_P$$ and $$\hat V + w_V$$ are sent to the units. The grid model runs a power flow at the same
-loads and with the same shares $$\alpha$$. The result is the state of the grid until the next measurement. The slack unit
-has no input: it keeps its schedule plus its share of $$k$$.
+The setpoints $$P + w_P$$ and $$\hat V + w_V$$ are sent to the units. The grid model runs a power flow at the same loads and with the same shares $$\alpha$$. The result is the state of the grid until the next measurement. The slack unit has no input: it keeps its schedule plus its share of $$k$$.
 
-The linear prediction and this response differ by the curvature of the power flow equations, so a limit may be exceeded
-slightly after a step that met it in the prediction. The next step corrects this.
+The linear prediction and this response differ by the curvature of the power flow equations, so a limit may be exceeded slightly after a step that met it in the prediction. The next step corrects this.
 
-## When something fails
+## When algorithm fails
 
 | Event | Reaction |
 |:--|:--|
-| The measurement power flow does not converge | keep the set-points, hold the last converged state, results `NaN` |
-| $$G_x$$ is singular | keep the set-points, `qp_ok = False` |
-| Gurobi does not report an optimal or suboptimal solution | keep the set-points, `qp_ok = False` |
+| The measurement power flow does not converge | keep the setpoints, hold the last converged state, results `NaN` |
+| $$G_x$$ is singular | keep the setpoints, `qp_ok = False` |
+| Gurobi does not report an optimal or suboptimal solution | keep the setpoints, `qp_ok = False` |
 | The power flow after the step does not converge | hold the last converged state, results `NaN` |
 
-A power flow that does not converge from the previous state is first tried again from a DC power flow. `SeriesResult`
-counts the events in `converged`, `qp_ok` and `qp_infeasible`.
+A power flow that does not converge from the previous state is first tried again from a DC power flow. `SeriesResult` counts the events in `converged`, `qp_ok` and `qp_infeasible`.
 
 ## Parameters
 
@@ -296,26 +261,20 @@ counts the events in `converged`, `qp_ok` and `qp_infeasible`.
 | `penalty` | 10⁶ | cost | weight $$\rho$$ of a scaled limit violation |
 | `screen` | 0.01 | unit of the row | margin below which a network row is in the first QP |
 
-If steps oscillate, increase `G` and `G_v`. If the controller follows the loads too slowly and ramps are not the reason,
-decrease them. `screen` only affects the number of solves, not the solution.
+If steps oscillate, increase `G` and `G_v`. If the controller follows the loads too slowly and ramps are not the reason, decrease them. `screen` only affects the number of solves, not the solution.
 
 ## Assumptions and limits
 
-- **Full measurement.** The voltage phasors of all buses and all unit outputs are known without error. A real
-  application would use a state estimation.
-- **No delay.** The set-points act on the loads they were computed for; computing time and communication are not simulated.
-- **Reactive power limits are not enforced by the grid.** The power flow keeps a bus at its voltage set-point even if the
-  unit exceeds its reactive power limit. Only the controller brings it back.
+- **Full measurement.** The voltage phasors of all buses and all unit outputs are known without error. A real application would use a state estimation.
+- **No delay.** The setpoints act on the loads they were computed for; computing time and communication are not simulated.
+- **Reactive power limits are not enforced by the grid.** The power flow keeps a bus at its voltage set-point even if the unit exceeds its reactive power limit. Only the controller brings it back.
 - **Steady state.** The grid moves from one power flow solution to the next, without dynamics.
-- **Same model twice.** The controller takes line data and limits from the case file, and the pandapower grid is built
-  from the same file. The demo therefore does not test errors of the line data.
-- **No proof.** Häberle et al.[^haeberle] prove convergence for their setting, with sufficiently small steps. For this
-  implementation, with ramps, soft limits and moving loads, there is none; the weights are tuned in simulation.
+- **Same model twice.** The controller takes line data and limits from the case file, and the pandapower grid is built from the same file. The demo therefore does not test errors of the line data.
+- **No proof.** Häberle et al.[^haeberle] prove convergence for their setting, with sufficiently small steps. For this implementation, with ramps, soft limits and moving loads, there is none; the weights are tuned in simulation.
 
 ## References
 
-Related work on OFO in power systems: curative actions after outages[^curative] and control of a subtransmission
-grid.[^subtransmission] The grid model is pandapower.[^pandapower]
+Related work on OFO in power systems: curative actions after outages[^curative] and control of a subtransmission grid.[^subtransmission] The grid model is pandapower.[^pandapower]
 
 [^ofo]: A. Hauswirth, Z. He, S. Bolognani, G. Hug, F. Dörfler, "Optimization algorithms as robust feedback controllers", *Annual Reviews in Control*, vol. 57, 100941, 2024. [doi:10.1016/j.arcontrol.2024.100941](https://doi.org/10.1016/j.arcontrol.2024.100941)
 
