@@ -1,4 +1,4 @@
-"""Controller layer: analytic linearization and the OFO quadratic step."""
+"""Controller layer: linearization (analytic, or CasADi as an option) and the OFO quadratic step."""
 from __future__ import annotations
 
 import time
@@ -6,18 +6,21 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import gurobipy as gp
-from scipy.sparse import bmat, csr_matrix, diags
+from scipy.sparse import csr_matrix, diags, vstack
 from scipy.sparse.linalg import splu
+
+JACOBIAN_BACKENDS = ("analytic", "casadi")
 
 
 @dataclass
 class OfoParams:
     """OFO step parameters (p.u., screen is the raw row margin)."""
-    G: float = 8000.0 # QP step scaling for the active power 
+    G: float = 8000.0 # QP step scaling for the active power
     G_v: float = 1e6 # QP step scaling for the voltage set-points
     dv_max: float = 0.01 # maximum voltage change per step (p.u.)
     penalty: float = 1e6 # penalty weight for the slack constraints
     screen: float = 0.01 # tolerance for the constraints generation scheme
+    jacobian: str = "analytic" # "analytic" (hand-written derivatives) or "casadi" (automatic differentiation, optional dependency)
 
 
 @dataclass
@@ -178,149 +181,124 @@ def _state_input_maps(grid):
 # stays fixed, as within a simulation segment.
 
 
-def linearize(grid, meas):
-    """Analytic Jacobians and output sensitivities at the measured state."""
-    # input at the measurement
+def _selection(n_rows, rows, cols, n_cols, value=1.0):
+    """Sparse matrix with ``value`` at (rows, cols) and zeros elsewhere."""
+    return csr_matrix((np.full(len(rows), value), (rows, cols)), shape=(n_rows, n_cols))
+
+
+def _jacobians_analytic(grid, meas, maps):
+    """Gx, Gw, h_net, Hx, Hw from the MATPOWER-style derivative formulas.
+
+    Every row block is first derived by bus angle (Dth) and bus magnitude (Dvm),
+    as sparse n-column matrices. The column maps then sort the bus columns into
+    the state and control columns: x columns Dth @ Tth_x + Dvm @ Tvm_x and
+    w columns Dvm @ Tvm_w. The reference angle has no column.
+    """
+    n_x, n_w, th_col, vm_col, w_pg, w_vpv = maps
     n = grid.n_bus
     ref = grid.ref
     nonref = grid.nonref
     pq = grid.pq
-    pv_buses = np.flatnonzero(grid.pv)
+    pv = np.flatnonzero(grid.pv)
     free = grid.free_units
-    n_free = len(free)
-    n_pq = len(pq)
-    n_pv = len(pv_buses)
-    n_x, n_w, th_col, vm_col, w_pg, w_vpv = _state_input_maps(grid)
+    Tth_x = _selection(n, nonref, th_col[nonref], n_x)
+    Tvm_x = _selection(n, pq, vm_col[pq], n_x)
+    Tvm_w = _selection(n, np.r_[ref, pv], np.r_[0, w_vpv[pv]], n_w)
 
     vm = meas.vm
     va = meas.va
     V = vm * np.exp(1j * va)
     Ibus = grid.Ybus @ V
-    dP_dth, dQ_dth, dP_dvm, dQ_dvm = _pf_jacobians(grid, V, Ibus)
+    S = V * np.conj(Ibus)
+    dP_dth, dQ_dth, dP_dvm, dQ_dvm = (A.tocsr() for A in _pf_jacobians(grid, V, Ibus))
 
-    Pnet = (V * np.conj(Ibus)).real
-    Qnet = (V * np.conj(Ibus)).imag
-    alpha = meas.weights
-    alpha_bus = np.bincount(grid.unit_bus, weights=alpha, minlength=n)
-    Pd, Qd = grid._agg_loads(meas.pd, meas.qd)
+    # Power balance rows: P at every bus, Q at PQ buses; the last x column is k, with the slack weights.
+    n_g = n + len(pq)
+    alpha_bus = np.bincount(grid.unit_bus, weights=meas.weights, minlength=n)
+    Dth = vstack([dP_dth, dQ_dth[pq]], format="csr")
+    Dvm = vstack([dP_dvm, dQ_dvm[pq]], format="csr")
+    K = csr_matrix((-alpha_bus, (np.arange(n), np.full(n, n_x - 1))), shape=(n_g, n_x))
+    Gx = Dth @ Tth_x + Dvm @ Tvm_x + K
+    Gw = Dvm @ Tvm_w + _selection(n_g, grid.unit_bus[free], w_pg[free], n_w, -1.0)
 
-    # Gx/Gw of the power balance equations (P at every bus, Q at PQ buses).
-    Pw_pg = csr_matrix((-np.ones(n_free), (grid.unit_bus[free], np.arange(n_free))), shape=(n, n_free))
-    Gx = bmat([
-        [dP_dth[:, nonref], dP_dvm[:, pq], -alpha_bus.reshape(-1, 1)],
-        [dQ_dth[pq][:, nonref], dQ_dvm[pq][:, pq], None],
-    ], format="csr")
-    Gw = bmat([
-        [dP_dvm[:, ref:ref + 1], Pw_pg, dP_dvm[:, pv_buses]],
-        [dQ_dvm[pq][:, ref:ref + 1], None, dQ_dvm[pq][:, pv_buses]],
-    ], format="csr")
+    # Network output rows: v (ref then PQ), q (PV), lf/lt of rated branches interleaved, p0, q0.
+    v_buses = np.r_[ref, pq]
+    n_v = len(v_buses)
+    rated = np.flatnonzero(grid.branch_rate_a > 0.0)
+    nb_r = len(rated)
+    dVa = diags(1j * V)
+    dVm = diags(V / np.abs(V))
+
+    def current_sq(Y):
+        """|I|^2 at one end of the rated branches and its derivatives by bus angle and magnitude."""
+        Y = Y[rated]
+        I = Y @ V
+        C = diags(2.0 * np.conj(I))
+        return np.abs(I) ** 2, (C @ (Y @ dVa)).real, (C @ (Y @ dVm)).real
+
+    lf, lf_th, lf_vm = current_sq(grid.Yf)
+    lt, lt_th, lt_vm = current_sq(grid.Yt)
+    order = np.empty(2 * nb_r, dtype=int)
+    order[0::2] = np.arange(nb_r)
+    order[1::2] = nb_r + np.arange(nb_r)
+    L_th = vstack([lf_th, lt_th], format="csr")[order]
+    L_vm = vstack([lf_vm, lt_vm], format="csr")[order]
+
+    Dth_h = vstack([csr_matrix((n_v, n)), dQ_dth[pv], L_th, dP_dth[[ref]], dQ_dth[[ref]]], format="csr")
+    Dvm_h = vstack([_selection(n_v, np.arange(n_v), v_buses, n).multiply(2.0 * vm[v_buses, None]),
+                    dQ_dvm[pv], L_vm, dP_dvm[[ref]], dQ_dvm[[ref]]], format="csr")
+    Hx = (Dth_h @ Tth_x + Dvm_h @ Tvm_x).tocsr()
+    Hw = (Dvm_h @ Tvm_w).tocsr()
+    h_net = np.concatenate([vm[v_buses] ** 2, S.imag[pv], np.concatenate([lf, lt])[order],
+                            [S.real[ref], S.imag[ref]]])
+    for A in (Gx, Gw, Hx, Hw):
+        A.eliminate_zeros()
+    return Gx, Gw, h_net, Hx, Hw
+
+
+def linearize(grid, meas, backend="analytic"):
+    """Jacobians and output sensitivities at the measured state.
+
+    ``backend``: "analytic" (hand-written derivatives) or "casadi" (automatic
+    differentiation, optional dependency); both give the same matrices.
+    """
+    n = grid.n_bus
+    ref = grid.ref
+    pq = grid.pq
+    pv_buses = np.flatnonzero(grid.pv)
+    free = grid.free_units
+    n_pq = len(pq)
+    n_pv = len(pv_buses)
+    maps = _state_input_maps(grid)
+    n_x, n_w, th_col, vm_col, w_pg, w_vpv = maps
+
+    if backend == "analytic":
+        Gx, Gw, h_net, Hx, Hw = _jacobians_analytic(grid, meas, maps)
+    elif backend == "casadi":
+        from . import jacobian_casadi   # optional dependency, imported on first use
+        Gx, Gw, h_net, Hx, Hw = jacobian_casadi.jacobians(grid, meas, maps)
+    else:
+        raise ValueError(f"unknown Jacobian backend {backend!r}, expected one of {JACOBIAN_BACKENDS}")
 
     try:
         lu = splu(Gx.tocsc())
     except RuntimeError:
         lu = None
 
-    # Network output rows: v (ref then PQ), q (PV), lf/lt of rated branches, p0, q0.
+    # Row positions of the network outputs (see the ordering above).
     rated = np.flatnonzero(grid.branch_rate_a > 0.0)
     nb_r = len(rated)
     n_vq = 1 + n_pq + n_pv
     n_net = n_vq + 2 * nb_r + 2
-    h_net = np.zeros(n_net)
-    rows_hx = []
-    cols_hx = []
-    vals_hx = []
-    rows_hw = []
-    cols_hw = []
-    vals_hw = []
-
-    def add_hx(rows, cols, vals):
-        if len(rows):
-            rows_hx.append(np.asarray(rows))
-            cols_hx.append(np.asarray(cols))
-            vals_hx.append(np.asarray(vals))
-
-    def add_hw(rows, cols, vals):
-        if len(rows):
-            rows_hw.append(np.asarray(rows))
-            cols_hw.append(np.asarray(cols))
-            vals_hw.append(np.asarray(vals))
-
-    # v rows
     v_buses = np.concatenate([[ref], pq])
     v_rows = np.arange(1 + n_pq)
-    h_net[v_rows] = vm[v_buses] ** 2
-    add_hw([0], [0], [2.0 * vm[ref]])
-    add_hx(v_rows[1:], vm_col[pq], 2.0 * vm[pq])
-
-    # q rows
     q_rows = (1 + n_pq) + np.arange(n_pv)
-    h_net[q_rows] = Qnet[pv_buses]
-    add_hx(np.repeat(q_rows, n - 1), np.tile(th_col[nonref], n_pv),
-           dQ_dth[pv_buses][:, nonref].toarray().ravel())
-    add_hx(np.repeat(q_rows, n_pq), np.tile(vm_col[pq], n_pv),
-           dQ_dvm[pv_buses][:, pq].toarray().ravel())
-    add_hw(q_rows, np.zeros(n_pv, dtype=int), dQ_dvm[pv_buses, ref].toarray().ravel())
-    add_hw(np.repeat(q_rows, n_pv), np.tile(w_vpv[pv_buses], n_pv),
-           dQ_dvm[pv_buses][:, pv_buses].toarray().ravel())
-
-    # branch current squared rows, lf/lt interleaved per rated branch
-    if nb_r:
-        i = rated
-        r_lf = n_vq + 2 * np.arange(nb_r)
-        r_lt = r_lf + 1
-        If = (grid.Yf @ V)[i]
-        It = (grid.Yt @ V)[i]
-        f = grid.branch_f[i]
-        t = grid.branch_t[i]
-        Yf = grid.Yf.tocsr()
-        Yt = grid.Yt.tocsr()
-        cff = _grab(Yf, i, f)
-        cft = _grab(Yf, i, t)
-        ctf = _grab(Yt, i, f)
-        ctt = _grab(Yt, i, t)
-        h_net[r_lf] = np.abs(If) ** 2
-        h_net[r_lt] = np.abs(It) ** 2
-
-        def emit(rr, bus, c, I):
-            dtheta = 2.0 * np.real(np.conj(I) * 1j * c * V[bus])
-            dvm = 2.0 * np.real(np.conj(I) * c * np.exp(1j * va[bus]))
-            is_ref = bus == ref
-            is_pv = grid.pv[bus]
-            is_pq = ~is_pv & ~is_ref
-            if np.any(is_pq):
-                add_hx(rr[is_pq], vm_col[bus[is_pq]], dvm[is_pq])
-            if np.any(is_pv):
-                add_hw(rr[is_pv], w_vpv[bus[is_pv]], dvm[is_pv])
-            if np.any(is_ref):
-                add_hw(rr[is_ref], np.zeros(np.sum(is_ref), dtype=int), dvm[is_ref])
-            if np.any(~is_ref):
-                add_hx(rr[~is_ref], th_col[bus[~is_ref]], dtheta[~is_ref])
-
-        emit(r_lf, f, cff, If)
-        emit(r_lf, t, cft, If)
-        emit(r_lt, f, ctf, It)
-        emit(r_lt, t, ctt, It)
-
-    # p0 and q0 rows
+    r_lf = n_vq + 2 * np.arange(nb_r)
+    r_lt = r_lf + 1
     p0_row = n_vq + 2 * nb_r
     q0_row = p0_row + 1
-    h_net[p0_row] = Pnet[ref]
-    h_net[q0_row] = Qnet[ref]
-    add_hx([p0_row] * (n - 1), th_col[nonref], dP_dth[ref, nonref].toarray().ravel())
-    add_hx([p0_row] * n_pq, vm_col[pq], dP_dvm[ref, pq].toarray().ravel())
-    add_hw([p0_row], [0], [dP_dvm[ref, ref]])
-    add_hw([p0_row] * n_pv, w_vpv[pv_buses], dP_dvm[ref, pv_buses].toarray().ravel())
-    add_hx([q0_row] * (n - 1), th_col[nonref], dQ_dth[ref, nonref].toarray().ravel())
-    add_hx([q0_row] * n_pq, vm_col[pq], dQ_dvm[ref, pq].toarray().ravel())
-    add_hw([q0_row], [0], [dQ_dvm[ref, ref]])
-    add_hw([q0_row] * n_pv, w_vpv[pv_buses], dQ_dvm[ref, pv_buses].toarray().ravel())
-
-    Hx = csr_matrix((np.concatenate(vals_hx), (np.concatenate(rows_hx), np.concatenate(cols_hx))),
-                    shape=(n_net, n_x)) if vals_hx else csr_matrix((n_net, n_x))
-    Hw = csr_matrix((np.concatenate(vals_hw), (np.concatenate(rows_hw), np.concatenate(cols_hw))),
-                    shape=(n_net, n_w)) if vals_hw else csr_matrix((n_net, n_w))
-    Hx.eliminate_zeros()
-    Hw.eliminate_zeros()
+    alpha = meas.weights
+    Pd, Qd = grid._agg_loads(meas.pd, meas.qd)
 
     # Output limits aligned with the network rows.
     lo_net = np.full(n_net, -np.inf)
@@ -361,11 +339,6 @@ def linearize(grid, meas):
         free_units=free, pv=pv_buses, pq=pq, ref=ref)
 
 
-def _grab(A, rows, cols):
-    """A[i, j] for paired arrays (scipy sparse fancy indexing returns a 1xN matrix)."""
-    return np.asarray(A[rows, cols]).ravel()
-
-
 def _network_row_data(lin):
     """Finite network limits as QP rows: sign*(pred - lim) <= 0 after scaling."""
     lo_idx = np.flatnonzero(np.isfinite(lin.lo_net))
@@ -396,6 +369,7 @@ def _unit_row_data(grid, meas, u0, lin):
     b = signs * (lim - u0[cols2] - alpha[gg] * lin.k0)
     c = np.maximum(np.abs(lim), 1e-2)
     A = csr_matrix((signs, (np.arange(2 * m), cols2)), shape=(2 * m, lin.n_w))
+    # for constraints: A @ w + ak * dk <= b
     return A, ak, b, c
 
 
@@ -481,18 +455,20 @@ def ofo_step(grid, meas, params, dt, keep=()):
         raise ValueError("dt must be positive")
     if not np.isfinite(params.penalty):
         raise ValueError("penalty=inf is not supported")
+    if params.jacobian not in JACOBIAN_BACKENDS:
+        raise ValueError(f"unknown Jacobian backend {params.jacobian!r}, expected one of {JACOBIAN_BACKENDS}")
 
     t0 = time.perf_counter()
     if not meas.converged or not np.all(np.isfinite(meas.vm)) or not np.all(np.isfinite(meas.va)):
         return _failed_step(grid, meas)
-    lin = linearize(grid, meas)
+    lin = linearize(grid, meas, params.jacobian)
     t_sens = time.perf_counter() - t0
     if lin.lu is None:
         step = _zero_step_from_lin(grid, lin, meas)
         step.t_sens = t_sens
         return step
 
-    # B weights: power inputs get G, voltage set-points get G_v
+    # B weights: power inputs get G, voltage set-points get G_v, decide the step length of the control variables.
     B = np.full(lin.n_w, params.G)
     B[lin.w_vref] = params.G_v
     B[lin.w_vpv[lin.pv]] = params.G_v
@@ -500,8 +476,8 @@ def ofo_step(grid, meas, params, dt, keep=()):
     l, u = _step_bounds(grid, lin, lin.u0, params, dt)
     src, sign, lim, b, c = _network_row_data(lin)
     n_net = len(src)
-    b_scaled = b / c
-    active = b < params.screen
+    b_scaled = b / c # c: the scaling factor for the inequality constraints selection
+    active = b < params.screen # cosntraints generation
     active[list(keep)] = True
 
     A_unit, ak_unit, b_unit, c_unit = _unit_row_data(grid, meas, lin.u0, lin)
@@ -522,9 +498,9 @@ def ofo_step(grid, meas, params, dt, keep=()):
 
     w = model.addMVar(lin.n_w, lb=l, ub=u, name="w")
     dk = model.addMVar(1, lb=-gp.GRB.INFINITY, name="dk")
-    model.addConstr(dk == S_k @ w)
+    model.addConstr(dk == S_k @ w) # constraint for the power balance
     s = model.addMVar(n_rows, lb=0.0, name="s")
-    for group in lin.vgroups:
+    for group in lin.vgroups: # group the close buses and set the same voltage set-points for them
         for j in group[1:]:
             model.addConstr(w[j] == w[group[0]])
 
@@ -532,20 +508,22 @@ def ofo_step(grid, meas, params, dt, keep=()):
         rows = np.asarray(rows, dtype=int)
         net_rows = rows[rows < n_net]
         unit_idx = rows[rows >= n_net] - n_net
-        if len(net_rows):
-            S = _row_sensitivities(lin, src[net_rows])
-            A = sign[net_rows, None] * S / c[net_rows, None]
+        if len(net_rows): # constraints on the voltage, current, bus injection
+            S = _row_sensitivities(lin, src[net_rows]) # concatenate sensitivity matrix
+            A = sign[net_rows, None] * S / c[net_rows, None] 
             model.addConstr(A @ w - s[net_rows] <= b_scaled[net_rows])
-        if len(unit_idx):
+        if len(unit_idx): # constraints on the generator active power bounds
             model.addConstr(
                 A_unit_scaled[unit_idx] @ w
                 + ak_unit_scaled[unit_idx] * dk[0]
                 - s[unit_idx + n_net]
                 <= b_unit_scaled[unit_idx])
 
+    # select the active inequality constraints 
     add_rows(np.flatnonzero(active_full))
 
     Bdiag = diags(B)
+    # obj: weight on step + cost of the generators + penalty on the slack variables
     obj = w @ Bdiag @ w + 2.0 * lin.gd @ w + 2.0 * lin.cp0 * (S_p0 @ w) + 2.0 * lin.ck * dk[0]
     obj = obj + params.penalty * s.sum()
     model.setObjective(obj, gp.GRB.MINIMIZE)
@@ -583,7 +561,7 @@ def ofo_step(grid, meas, params, dt, keep=()):
     qp_slack = float(np.max(s.X[active_full])) if np.any(active_full) else 0.0
     t_qp = time.perf_counter() - t0 - t_sens
 
-    # set-points from the step
+    # setpoints from the step
     vset = np.full(grid.n_bus, np.nan)
     vset[grid.ref] = lin.u0[lin.w_vref] + wv[lin.w_vref]
     vset[lin.pv] = lin.u0[lin.w_vpv[lin.pv]] + wv[lin.w_vpv[lin.pv]]
@@ -599,9 +577,9 @@ def ofo_step(grid, meas, params, dt, keep=()):
     return step
 
 
-def sensitivity_dense(grid, meas):
+def sensitivity_dense(grid, meas, backend="analytic"):
     """Dense output sensitivities w.r.t. the Python input order (for tests)."""
-    lin = linearize(grid, meas)
+    lin = linearize(grid, meas, backend)
     if lin.lu is None:
         raise RuntimeError("singular power flow Jacobian")
     R = -lin.lu.solve(lin.Gw.toarray())
