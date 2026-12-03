@@ -9,7 +9,7 @@ nav_order: 1
 Real-time optimal power flow (OPF) by online feedback optimization (OFO), in Python.
 {: .fs-6 .fw-300 }
 
-[Algorithm]({% link algorithm.md %}){: .btn .btn-primary .mr-2 } [Demo results]({% link demo.md %}){: .btn .mr-2 } [Source code](https://github.com/yanlingogo/RTOPF-OFO){: .btn }
+[Algorithm →]({% link algorithm.md %}){: .btn .mr-2 } [Demo results →]({% link demo.md %}){: .btn .mr-2 } [Source code ↗](https://github.com/yanlingogo/RTOPF-OFO){: .btn }
 
 ---
 
